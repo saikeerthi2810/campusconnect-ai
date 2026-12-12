@@ -1,4 +1,4 @@
-import { DEPARTMENT_BY_ID } from '../data/departments';
+import { DEPARTMENT_BY_ID, DEPARTMENT_STAFF_DETAILS } from '../data/departments';
 import {
   INITIAL_DEMO_APPOINTMENTS,
   INITIAL_DEMO_CONSULTATIONS,
@@ -7,6 +7,7 @@ import {
 const APPOINTMENTS_KEY = 'cc_appointments_v1';
 const CONSULTATIONS_KEY = 'cc_consultations_v1';
 const WAITLIST_KEY = 'cc_waitlist_v1';
+const FEEDBACK_KEY = 'cc_feedback_v1';
 
 export const CONSULTATION_STATUSES = [
   'Requested',
@@ -64,6 +65,32 @@ function saveConsultations(list) {
   } catch {
     // ignore
   }
+}
+
+function loadFeedback() {
+  try {
+    const raw = localStorage.getItem(FEEDBACK_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFeedback(list) {
+  try {
+    localStorage.setItem(FEEDBACK_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+export function generateDemoMeetingUrl(appointmentId) {
+  const token = Math.random().toString(36).substring(2, 6);
+  const slug = String(appointmentId || 'session')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '');
+  return `https://demo.campusconnect.edu/sim-session/${slug}-${token}`;
 }
 
 export function getAllAppointments() {
@@ -218,12 +245,20 @@ export function scheduleOrUpdateConsultation({
   studentId,
   departmentId,
   assignedStaff,
+  counsellorDesignation = '',
   consultationType,
   date,
   time,
   duration = 30,
   meetingLink = '',
+  useDemoLink = false,
+  contactNumber = '',
+  buildingName = '',
+  block = '',
+  floor = '',
+  roomNumber = '',
   location = '',
+  callbackTime = '',
   instructions = '',
   status = 'Confirmed',
   slotId = null,
@@ -244,8 +279,8 @@ export function scheduleOrUpdateConsultation({
   const consultations = loadConsultations();
   const existing = consultations.find((c) => c.requestId === requestId);
   const deptName = DEPARTMENT_BY_ID[departmentId]?.name || departmentId;
+  const deptDefaults = DEPARTMENT_STAFF_DETAILS[departmentId] || {};
 
-  // Match or book slot if slotId provided or matching slot exists
   let linkedSlotId = slotId || existing?.slotId || null;
   if (!linkedSlotId) {
     const matchingSlot = loadAppointments().find(
@@ -269,21 +304,58 @@ export function scheduleOrUpdateConsultation({
     }
   }
 
+  const appointmentId =
+    existing?.appointmentId || `APT-2026-${Math.floor(200 + Math.random() * 799)}`;
+
+  let finalMeetingLink = '';
+  let isDemoLink = false;
+  if (consultationType === 'Online') {
+    const trimmedUrl = String(meetingLink || '').trim();
+    if (trimmedUrl) {
+      finalMeetingLink = trimmedUrl;
+      isDemoLink =
+        useDemoLink ||
+        trimmedUrl.includes('demo.campusconnect.edu') ||
+        trimmedUrl.includes('demo-sample');
+    } else if (useDemoLink) {
+      finalMeetingLink = generateDemoMeetingUrl(appointmentId);
+      isDemoLink = true;
+    }
+  }
+
+  const resolvedDesignation =
+    counsellorDesignation || deptDefaults.designation || 'Support Coordinator';
+
+  const baseFields = {
+    departmentId,
+    department: deptName,
+    assignedStaff,
+    counsellorDesignation: resolvedDesignation,
+    consultationType,
+    date,
+    time,
+    duration: Number(duration),
+    meetingLink: finalMeetingLink,
+    isDemoLink,
+    contactNumber:
+      consultationType === 'In-person'
+        ? contactNumber || deptDefaults.contactNumber || '+91 90000 12345 (Demo)'
+        : contactNumber || '',
+    buildingName: consultationType === 'In-person' ? buildingName : '',
+    block: consultationType === 'In-person' ? block : '',
+    floor: consultationType === 'In-person' ? floor : '',
+    roomNumber: consultationType === 'In-person' ? roomNumber : '',
+    location: consultationType === 'In-person' ? location : '',
+    callbackTime: consultationType === 'Phone' ? callbackTime || time : '',
+    instructions,
+    status,
+    slotId: linkedSlotId,
+  };
+
   if (existing) {
     const updatedRecord = {
       ...existing,
-      departmentId,
-      department: deptName,
-      assignedStaff,
-      consultationType,
-      date,
-      time,
-      duration: Number(duration),
-      meetingLink: consultationType === 'Online' ? meetingLink : '',
-      location: consultationType === 'In-person' ? location : '',
-      instructions,
-      status,
-      slotId: linkedSlotId,
+      ...baseFields,
       updatedAt: now,
       history: [
         ...existing.history,
@@ -306,23 +378,11 @@ export function scheduleOrUpdateConsultation({
     return { ok: true, consultation: updatedRecord };
   }
 
-  const appointmentId = `APT-2026-${Math.floor(200 + Math.random() * 799)}`;
   const created = {
     appointmentId,
     requestId,
     studentId,
-    departmentId,
-    department: deptName,
-    assignedStaff,
-    consultationType,
-    date,
-    time,
-    duration: Number(duration),
-    meetingLink: consultationType === 'Online' ? meetingLink : '',
-    location: consultationType === 'In-person' ? location : '',
-    instructions,
-    status,
-    slotId: linkedSlotId,
+    ...baseFields,
     rescheduleRequest: null,
     history: [
       {
@@ -499,6 +559,63 @@ export function resolveConsultationReschedule(
   return { ok: true, consultation: updatedRecord };
 }
 
+// --- Post-Consultation Student Feedback ---
+export function getAllFeedback() {
+  return loadFeedback();
+}
+
+export function getFeedbackByAppointmentId(appointmentId) {
+  if (!appointmentId) return null;
+  return loadFeedback().find((f) => f.appointmentId === appointmentId) || null;
+}
+
+export function submitConsultationFeedback({
+  appointmentId,
+  requestId,
+  studentId,
+  departmentId,
+  assignedStaff,
+  rating,
+  helpful,
+  comfortable,
+  anotherSession,
+  comments = '',
+}) {
+  const consultation = getConsultationById(appointmentId);
+  if (!consultation || consultation.status !== 'Completed') {
+    return {
+      ok: false,
+      error: 'Feedback can only be submitted after the consultation is marked Completed.',
+    };
+  }
+
+  const existing = getFeedbackByAppointmentId(appointmentId);
+  if (existing) {
+    return {
+      ok: false,
+      error: 'Feedback has already been submitted for this consultation.',
+    };
+  }
+
+  const record = {
+    id: `FB-${Date.now()}`,
+    appointmentId,
+    requestId,
+    studentId,
+    departmentId,
+    assignedStaff,
+    rating: Number(rating),
+    helpful,
+    comfortable,
+    anotherSession,
+    comments: String(comments || '').trim(),
+    submittedAt: new Date().toISOString(),
+  };
+
+  saveFeedback([record, ...loadFeedback()]);
+  return { ok: true, feedback: record };
+}
+
 export function getWaitlistEntries() {
   try {
     const raw = localStorage.getItem(WAITLIST_KEY);
@@ -538,6 +655,7 @@ export function isOnWaitlist(departmentId, studentId) {
 export function resetAppointmentsToDemo() {
   saveAppointments([...INITIAL_DEMO_APPOINTMENTS]);
   saveConsultations([...INITIAL_DEMO_CONSULTATIONS]);
+  saveFeedback([]);
   localStorage.removeItem(WAITLIST_KEY);
   return [...INITIAL_DEMO_APPOINTMENTS];
 }

@@ -11,6 +11,7 @@ import {
   Plus,
   UserCheck,
   Send,
+  Star,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DEPARTMENT_BY_ID } from '../data/departments';
@@ -29,12 +30,20 @@ export function MyRequests() {
   const {
     studentRequests,
     consultations,
+    feedbackList,
     studentApproveTransfer,
     studentDeclineTransfer,
     studentReplyMoreInfo,
   } = useApp();
 
   const [replyDrafts, setReplyDrafts] = useState({});
+
+  const pendingFeedbackConsultations = consultations.filter(
+    (c) =>
+      studentRequests.some((r) => r.id === c.requestId) &&
+      c.status === 'Completed' &&
+      !feedbackList.some((f) => f.appointmentId === c.appointmentId)
+  );
 
   if (studentRequests.length === 0) {
     return (
@@ -73,6 +82,23 @@ export function MyRequests() {
           </Button>
         </Link>
       </div>
+
+      {pendingFeedbackConsultations.length > 0 && (
+        <div className="rounded-[14px] bg-[#10332A] border border-[#1D6B53] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#CBD5E1]">
+            <Star className="w-4 h-4 text-[#FBBF24] fill-[#FBBF24] shrink-0" />
+            <span>
+              Your consultation with{' '}
+              <strong className="text-[#F1F5F9]">
+                {pendingFeedbackConsultations[0].assignedStaff}
+              </strong>{' '}
+              ({pendingFeedbackConsultations[0].appointmentId}) is marked Completed — click{' '}
+              <strong className="text-[#34D399]">Share Your Feedback</strong> on the card below to rate your experience.
+            </span>
+          </div>
+          <Badge variant="emerald">Feedback Available</Badge>
+        </div>
+      )}
 
       <div className="space-y-6">
         {studentRequests.map((req) => {

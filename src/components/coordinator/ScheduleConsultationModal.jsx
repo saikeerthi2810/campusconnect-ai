@@ -8,8 +8,14 @@ import {
   AlertCircle,
   CheckCircle2,
   Link2,
+  Sparkles,
 } from 'lucide-react';
-import { DEPARTMENTS, DEPARTMENT_BY_ID, DEPARTMENT_STAFF } from '../../data/departments';
+import {
+  DEPARTMENTS,
+  DEPARTMENT_BY_ID,
+  DEPARTMENT_STAFF,
+  DEPARTMENT_STAFF_DETAILS,
+} from '../../data/departments';
 import { checkConsultationConflict } from '../../services/appointmentService';
 import { useApp } from '../../context/AppContext';
 import { Badge, Button, Modal } from '../ui/Primitives';
@@ -47,15 +53,31 @@ export function ScheduleConsultationModal({
 }) {
   const { appointments, coordinatorScheduleConsultation } = useApp();
 
-  const initialDept = existingConsultation?.departmentId || request?.departmentId || 'counselling';
+  const initialDept =
+    existingConsultation?.departmentId || request?.departmentId || 'counselling';
   const staffOptionsFor = (deptId) =>
     DEPARTMENT_STAFF[deptId] || ['Assigned Support Coordinator'];
+  const defaultsFor = (deptId) =>
+    DEPARTMENT_STAFF_DETAILS[deptId] || {
+      designation: 'Student Support Specialist',
+      contactNumber: '+91 90000 10000 (Demo)',
+      buildingName: 'Student Support Centre',
+      block: 'Main Block',
+      floor: '1st Floor',
+      roomNumber: '101',
+      location: DEPARTMENT_BY_ID[deptId]?.location || 'Campus Support Hub',
+    };
+
+  const initialDefaults = defaultsFor(initialDept);
 
   const [departmentId, setDepartmentId] = useState(initialDept);
   const [assignedStaff, setAssignedStaff] = useState(
     existingConsultation?.assignedStaff ||
       request?.assignedStaff ||
       staffOptionsFor(initialDept)[0]
+  );
+  const [counsellorDesignation, setCounsellorDesignation] = useState(
+    existingConsultation?.counsellorDesignation || initialDefaults.designation
   );
   const [consultationType, setConsultationType] = useState(
     existingConsultation?.consultationType || 'Online'
@@ -64,17 +86,41 @@ export function ScheduleConsultationModal({
     existingConsultation?.date || getTomorrowDateString()
   );
   const [time, setTime] = useState(existingConsultation?.time || '14:00');
-  const [duration, setDuration] = useState(
-    existingConsultation?.duration || 30
-  );
+  const [duration, setDuration] = useState(existingConsultation?.duration || 30);
+
+  // Online
   const [meetingLink, setMeetingLink] = useState(
     existingConsultation?.meetingLink || ''
   );
-  const [location, setLocation] = useState(
-    existingConsultation?.location ||
-      DEPARTMENT_BY_ID[initialDept]?.location ||
-      ''
+  const [useDemoLink, setUseDemoLink] = useState(
+    existingConsultation ? Boolean(existingConsultation.isDemoLink) : true
   );
+
+  // In-person
+  const [contactNumber, setContactNumber] = useState(
+    existingConsultation?.contactNumber || initialDefaults.contactNumber
+  );
+  const [buildingName, setBuildingName] = useState(
+    existingConsultation?.buildingName || initialDefaults.buildingName
+  );
+  const [block, setBlock] = useState(
+    existingConsultation?.block || initialDefaults.block
+  );
+  const [floor, setFloor] = useState(
+    existingConsultation?.floor || initialDefaults.floor
+  );
+  const [roomNumber, setRoomNumber] = useState(
+    existingConsultation?.roomNumber || initialDefaults.roomNumber
+  );
+  const [location, setLocation] = useState(
+    existingConsultation?.location || initialDefaults.location
+  );
+
+  // Phone
+  const [callbackTime, setCallbackTime] = useState(
+    existingConsultation?.callbackTime || existingConsultation?.time || '14:00'
+  );
+
   const [instructions, setInstructions] = useState(
     existingConsultation?.instructions || ''
   );
@@ -104,9 +150,14 @@ export function ScheduleConsultationModal({
     setDepartmentId(nextDept);
     const list = staffOptionsFor(nextDept);
     setAssignedStaff(list[0]);
-    if (!existingConsultation?.location) {
-      setLocation(DEPARTMENT_BY_ID[nextDept]?.location || '');
-    }
+    const d = defaultsFor(nextDept);
+    setCounsellorDesignation(d.designation);
+    setContactNumber(d.contactNumber);
+    setBuildingName(d.buildingName);
+    setBlock(d.block);
+    setFloor(d.floor);
+    setRoomNumber(d.roomNumber);
+    setLocation(d.location);
     setSelectedSlotId('');
     setError('');
   };
@@ -116,7 +167,10 @@ export function ScheduleConsultationModal({
     const slot = appointments.find((s) => s.id === slotId);
     if (!slot) return;
     setDate(slot.date);
-    if (slot.time24) setTime(slot.time24);
+    if (slot.time24) {
+      setTime(slot.time24);
+      setCallbackTime(slot.time24);
+    }
     if (slot.duration) setDuration(slot.duration);
     if (slot.assignedStaff) setAssignedStaff(slot.assignedStaff);
     if (slot.format?.toLowerCase().includes('in-person')) {
@@ -129,22 +183,32 @@ export function ScheduleConsultationModal({
 
   const validateForm = () => {
     const today = getTodayDateString();
-    if (!departmentId || !assignedStaff || !consultationType || !date || !time || !duration) {
-      return 'Please complete all required consultation fields.';
+    if (
+      !departmentId ||
+      !assignedStaff ||
+      !counsellorDesignation.trim() ||
+      !consultationType ||
+      !date ||
+      !time ||
+      !duration
+    ) {
+      return 'Please complete all required common consultation fields.';
     }
     if (date < today) {
       return 'Appointment date cannot be in the past.';
     }
     if (consultationType === 'Online') {
-      if (!meetingLink.trim()) {
-        return 'Online consultations require a valid Google Meet or Zoom URL.';
+      if (!useDemoLink && !meetingLink.trim()) {
+        return 'Enter a meeting URL or enable demo meeting link generation.';
       }
-      if (!isValidHttpUrl(meetingLink.trim())) {
+      if (meetingLink.trim() && !isValidHttpUrl(meetingLink.trim())) {
         return 'Please enter a valid meeting URL starting with https:// or http://.';
       }
     }
-    if (consultationType === 'In-person' && !location.trim()) {
-      return 'In-person consultations require a campus location and room number.';
+    if (consultationType === 'In-person') {
+      if (!location.trim() || !block.trim() || !roomNumber.trim() || !contactNumber.trim()) {
+        return 'In-person consultations require contact number, block, room number, and campus location.';
+      }
     }
     if (consultationType === 'Phone' && !instructions.trim()) {
       return 'Phone consultations require callback instructions (e.g., callback number or window).';
@@ -179,12 +243,20 @@ export function ScheduleConsultationModal({
       studentId: request.studentId,
       departmentId,
       assignedStaff,
+      counsellorDesignation: counsellorDesignation.trim(),
       consultationType,
       date,
       time,
       duration: Number(duration),
       meetingLink: consultationType === 'Online' ? meetingLink.trim() : '',
+      useDemoLink: consultationType === 'Online' ? useDemoLink : false,
+      contactNumber: consultationType === 'In-person' ? contactNumber.trim() : '',
+      buildingName: consultationType === 'In-person' ? buildingName.trim() : '',
+      block: consultationType === 'In-person' ? block.trim() : '',
+      floor: consultationType === 'In-person' ? floor.trim() : '',
+      roomNumber: consultationType === 'In-person' ? roomNumber.trim() : '',
       location: consultationType === 'In-person' ? location.trim() : '',
+      callbackTime: consultationType === 'Phone' ? callbackTime || time : '',
       instructions: instructions.trim(),
       status: initialStatus,
       slotId: selectedSlotId || null,
@@ -239,8 +311,10 @@ export function ScheduleConsultationModal({
                 </strong>
               </div>
               <div>
-                <span className="text-[#94A3B8] block">Assigned Support Staff</span>
-                <strong className="text-[#F1F5F9]">{assignedStaff}</strong>
+                <span className="text-[#94A3B8] block">Counsellor &amp; Designation</span>
+                <strong className="text-[#F1F5F9]">
+                  {assignedStaff} — {counsellorDesignation}
+                </strong>
               </div>
               <div>
                 <span className="text-[#94A3B8] block">Date &amp; Time</span>
@@ -254,14 +328,27 @@ export function ScheduleConsultationModal({
               </div>
               {consultationType === 'Online' && (
                 <div className="sm:col-span-2">
-                  <span className="text-[#94A3B8] block">External Meeting Link</span>
-                  <strong className="text-[#5EEAD4] break-all">{meetingLink}</strong>
+                  <span className="text-[#94A3B8] block">Meeting Link</span>
+                  <strong className="text-[#5EEAD4] break-all">
+                    {meetingLink.trim()
+                      ? meetingLink.trim()
+                      : 'Unique DEMO ONLY simulated session link will be generated'}
+                  </strong>
                 </div>
               )}
               {consultationType === 'In-person' && (
+                <div className="sm:col-span-2 space-y-0.5">
+                  <span className="text-[#94A3B8] block">In-Person Location &amp; Contact</span>
+                  <strong className="text-[#F1F5F9] block">
+                    {location} • {buildingName}, {block}, {floor}, Room {roomNumber}
+                  </strong>
+                  <span className="text-[#5EEAD4] block">Contact: {contactNumber}</span>
+                </div>
+              )}
+              {consultationType === 'Phone' && (
                 <div className="sm:col-span-2">
-                  <span className="text-[#94A3B8] block">Campus Location</span>
-                  <strong className="text-[#F1F5F9]">{location}</strong>
+                  <span className="text-[#94A3B8] block">Scheduled Callback Time</span>
+                  <strong className="text-[#5EEAD4]">{callbackTime || time}</strong>
                 </div>
               )}
               {instructions && (
@@ -292,7 +379,6 @@ export function ScheduleConsultationModal({
             </div>
           )}
 
-          {/* Optional Simulated Availability Slot Picker */}
           {openDeptSlots.length > 0 && (
             <div className="p-3.5 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -320,7 +406,8 @@ export function ScheduleConsultationModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {/* Common Fields */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
               <label
                 htmlFor="sched-dept"
@@ -347,7 +434,7 @@ export function ScheduleConsultationModal({
                 htmlFor="sched-staff"
                 className="text-xs font-semibold text-[#E2E8F0] block"
               >
-                Assigned Support Staff *
+                Assigned Counsellor *
               </label>
               <select
                 id="sched-staff"
@@ -362,12 +449,30 @@ export function ScheduleConsultationModal({
                 ))}
               </select>
             </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="sched-designation"
+                className="text-xs font-semibold text-[#E2E8F0] block"
+              >
+                Designation *
+              </label>
+              <input
+                id="sched-designation"
+                type="text"
+                required
+                value={counsellorDesignation}
+                onChange={(e) => setCounsellorDesignation(e.target.value)}
+                placeholder="e.g., Student Counsellor"
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              />
+            </div>
           </div>
 
-          {/* Consultation Type */}
+          {/* Consultation Mode */}
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-[#E2E8F0] block">
-              Consultation Type *
+              Consultation Mode *
             </span>
             <div className="grid grid-cols-3 gap-2.5">
               {[
@@ -425,14 +530,17 @@ export function ScheduleConsultationModal({
                 className="text-xs font-semibold text-[#E2E8F0] flex items-center gap-1"
               >
                 <Clock className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                Appointment Time *
+                Time *
               </label>
               <input
                 id="sched-time"
                 type="time"
                 required
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={(e) => {
+                  setTime(e.target.value);
+                  setCallbackTime(e.target.value);
+                }}
                 className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
               />
             </div>
@@ -459,55 +567,151 @@ export function ScheduleConsultationModal({
             </div>
           </div>
 
+          {/* ONLINE Mode Specifics */}
           {consultationType === 'Online' && (
-            <div className="space-y-1.5 p-3.5 rounded-[12px] bg-[#0E1A2B] border border-[#243B55]">
+            <div className="space-y-2.5 p-3.5 rounded-[12px] bg-[#0E1A2B] border border-[#243B55]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="sched-link"
                   className="text-xs font-semibold text-[#E2E8F0] flex items-center gap-1.5"
                 >
                   <Link2 className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                  Meeting Link (Google Meet / Zoom URL) *
+                  Meeting URL {useDemoLink ? '(Optional — Demo link enabled)' : '*'}
                 </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMeetingLink('https://meet.google.com/demo-sample-room')
-                  }
-                  className="text-[11px] font-semibold text-[#5EEAD4] hover:underline cursor-pointer"
-                >
-                  Insert Demo Sample Meet URL
-                </button>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#5EEAD4] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useDemoLink}
+                    onChange={(e) => setUseDemoLink(e.target.checked)}
+                    className="accent-[#2DD4BF]"
+                  />
+                  <Sparkles className="w-3 h-3" />
+                  Generate unique DEMO ONLY link if blank
+                </label>
               </div>
               <input
                 id="sched-link"
                 type="url"
                 value={meetingLink}
-                onChange={(e) => setMeetingLink(e.target.value)}
-                placeholder="https://meet.google.com/... or https://zoom.us/j/..."
+                onChange={(e) => {
+                  setMeetingLink(e.target.value);
+                  if (e.target.value.trim()) setUseDemoLink(false);
+                }}
+                placeholder="https://meet.google.com/... or leave blank for DEMO ONLY link"
                 className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-sm text-[#F1F5F9] placeholder:text-[#64748B]"
               />
               <p className="text-[11px] text-[#94A3B8]">
-                CampusConnect routes students to your external Meet/Zoom link in a new tab. Sample links are for demonstration only.
+                Real meetings require Google Meet/Zoom provider integration. Generated demo links are clearly labelled <strong>DEMO ONLY</strong> and never claim to be real meeting rooms.
               </p>
             </div>
           )}
 
+          {/* IN-PERSON Mode Specifics */}
           {consultationType === 'In-person' && (
-            <div className="space-y-1">
+            <div className="space-y-3 p-3.5 rounded-[12px] bg-[#0E1A2B] border border-[#243B55]">
+              <p className="text-xs font-semibold text-[#5EEAD4]">
+                In-Person Counsellor Contact &amp; Venue Details
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="sched-contact" className="text-xs font-semibold text-[#E2E8F0] block">
+                    Official Contact Number (Demo) *
+                  </label>
+                  <input
+                    id="sched-contact"
+                    type="text"
+                    value={contactNumber}
+                    onChange={(e) => setContactNumber(e.target.value)}
+                    placeholder="+91 90000 12345 (Demo)"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-sm text-[#F1F5F9]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="sched-location" className="text-xs font-semibold text-[#E2E8F0] block">
+                    University Location *
+                  </label>
+                  <input
+                    id="sched-location"
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="e.g., Student Wellness Centre"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-sm text-[#F1F5F9]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="sched-building" className="text-xs font-semibold text-[#E2E8F0] block">
+                    Building
+                  </label>
+                  <input
+                    id="sched-building"
+                    type="text"
+                    value={buildingName}
+                    onChange={(e) => setBuildingName(e.target.value)}
+                    placeholder="Student Wellness"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-xs text-[#F1F5F9]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="sched-block" className="text-xs font-semibold text-[#E2E8F0] block">
+                    Block *
+                  </label>
+                  <input
+                    id="sched-block"
+                    type="text"
+                    value={block}
+                    onChange={(e) => setBlock(e.target.value)}
+                    placeholder="A Block"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-xs text-[#F1F5F9]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="sched-floor" className="text-xs font-semibold text-[#E2E8F0] block">
+                    Floor
+                  </label>
+                  <input
+                    id="sched-floor"
+                    type="text"
+                    value={floor}
+                    onChange={(e) => setFloor(e.target.value)}
+                    placeholder="3rd Floor"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-xs text-[#F1F5F9]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="sched-room" className="text-xs font-semibold text-[#E2E8F0] block">
+                    Room *
+                  </label>
+                  <input
+                    id="sched-room"
+                    type="text"
+                    value={roomNumber}
+                    onChange={(e) => setRoomNumber(e.target.value)}
+                    placeholder="304"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-xs text-[#F1F5F9]"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* PHONE Mode Specifics */}
+          {consultationType === 'Phone' && (
+            <div className="p-3.5 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] space-y-2">
               <label
-                htmlFor="sched-location"
-                className="text-xs font-semibold text-[#E2E8F0] block"
+                htmlFor="sched-callback"
+                className="text-xs font-semibold text-[#5EEAD4] block"
               >
-                Campus Location &amp; Room Number *
+                Scheduled Callback Time
               </label>
               <input
-                id="sched-location"
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g., Wellbeing Pavilion, Level 2, Room 204"
-                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+                id="sched-callback"
+                type="time"
+                value={callbackTime}
+                onChange={(e) => setCallbackTime(e.target.value)}
+                className="w-full sm:w-48 px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#122033] text-sm text-[#F1F5F9]"
               />
             </div>
           )}
@@ -520,7 +724,7 @@ export function ScheduleConsultationModal({
               >
                 {consultationType === 'Phone'
                   ? 'Phone Callback Instructions *'
-                  : 'Instructions (Optional)'}
+                  : 'Special Instructions (Optional)'}
               </label>
               <textarea
                 id="sched-instructions"
@@ -529,8 +733,8 @@ export function ScheduleConsultationModal({
                 onChange={(e) => setInstructions(e.target.value)}
                 placeholder={
                   consultationType === 'Phone'
-                    ? 'e.g., Counsellor will call your registered mobile between 2:00–2:10 PM from +1 (555) 014-8800.'
-                    : 'Optional preparation notes or arrival details...'
+                    ? 'e.g., Counsellor will call your registered mobile from +91 90000 12345 (Demo).'
+                    : 'Arrival instructions, documents to bring, or quiet check-in notes...'
                 }
                 className="w-full p-2.5 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
               />

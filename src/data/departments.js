@@ -246,7 +246,7 @@ export const DEPARTMENT_BY_ID = Object.fromEntries(
 );
 
 export const DEPARTMENT_STAFF = {
-  counselling: ['Counsellor A', 'Counsellor B', 'Dr. Meera Iyer (Intake)'],
+  counselling: ['Dr. Meera Iyer', 'Counsellor A', 'Counsellor B'],
   academic: ['Academic Advisor Lin', 'Study Coach Marcus', 'Dr. S. Rao'],
   financial: ['Financial Aid Advisor A', 'Bursary Officer Priya'],
   welfare: ['Welfare Caseworker Sam', 'Support Navigator Elena'],
@@ -258,6 +258,45 @@ export const DEPARTMENT_STAFF = {
   peer: ['Senior Peer Mentor', 'Evening Drop-In Coordinator'],
   international: ['Visa & Global Advisor', 'Cultural Support Lead'],
   protection: ['Duty Safeguarding Officer', 'Protection Case Lead'],
+};
+
+export const DEPARTMENT_STAFF_DETAILS = {
+  counselling: {
+    designation: 'Student Counsellor',
+    contactNumber: '+91 90000 12345 (Demo)',
+    buildingName: 'Student Wellness Building',
+    block: 'A Block',
+    floor: '3rd Floor',
+    roomNumber: '304',
+    location: 'Student Wellness Centre',
+  },
+  academic: {
+    designation: 'Academic Support Advisor',
+    contactNumber: '+91 90000 22104 (Demo)',
+    buildingName: 'Learning Commons',
+    block: 'B Block',
+    floor: '1st Floor',
+    roomNumber: '104',
+    location: 'Academic Learning Commons',
+  },
+  financial: {
+    designation: 'Student Financial Aid Officer',
+    contactNumber: '+91 90000 33110 (Demo)',
+    buildingName: 'Student Central',
+    block: 'Admin Block',
+    floor: 'Ground Floor',
+    roomNumber: 'Desk B2',
+    location: 'Student Central Financial Desk',
+  },
+  welfare: {
+    designation: 'Student Welfare Caseworker',
+    contactNumber: '+91 90000 44212 (Demo)',
+    buildingName: 'Student Union Annex',
+    block: 'C Block',
+    floor: '2nd Floor',
+    roomNumber: 'Suite 12',
+    location: 'Student Welfare Hub',
+  },
 };
 
 export const CRISIS_CONTACTS = [

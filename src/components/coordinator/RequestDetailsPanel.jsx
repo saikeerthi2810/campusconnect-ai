@@ -13,6 +13,7 @@ import {
   CalendarPlus,
   CalendarClock,
   RefreshCw,
+  Star,
 } from 'lucide-react';
 import {
   DEPARTMENTS,
@@ -29,6 +30,8 @@ import { statusBadgeVariant } from '../student/ConsultationCard';
 export function RequestDetailsPanel({ request, onClose }) {
   const {
     consultations,
+    feedbackList,
+    coordinatorRole,
     coordinatorAcceptRequest,
     coordinatorAssignStaff,
     coordinatorRequestInfo,
@@ -300,8 +303,13 @@ export function RequestDetailsPanel({ request, onClose }) {
 
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div>
-              <span className="text-[#94A3B8] block">Staff</span>
+              <span className="text-[#94A3B8] block">Counsellor / Staff</span>
               <strong className="text-[#F1F5F9]">{consultation.assignedStaff}</strong>
+              {consultation.counsellorDesignation && (
+                <span className="text-[#5EEAD4] block">
+                  {consultation.counsellorDesignation}
+                </span>
+              )}
             </div>
             <div>
               <span className="text-[#94A3B8] block">Mode &amp; Duration</span>
@@ -316,20 +324,86 @@ export function RequestDetailsPanel({ request, onClose }) {
               </strong>
             </div>
             {consultation.meetingLink && (
-              <div className="col-span-2">
-                <span className="text-[#94A3B8] block">Meeting Link</span>
-                <span className="text-[#5EEAD4] break-all">
+              <div className="col-span-2 space-y-1">
+                <span className="text-[#94A3B8] block">
+                  Meeting Link {consultation.isDemoLink ? '(DEMO ONLY)' : ''}
+                </span>
+                <span className="text-[#5EEAD4] break-all block">
                   {consultation.meetingLink}
                 </span>
               </div>
             )}
-            {consultation.location && (
+            {consultation.consultationType === 'In-person' && (
+              <div className="col-span-2 space-y-0.5">
+                <span className="text-[#94A3B8] block">Venue &amp; Contact</span>
+                <span className="text-[#E2E8F0] block">
+                  {consultation.location}
+                  {consultation.block ? ` • ${consultation.block}` : ''}
+                  {consultation.floor ? `, ${consultation.floor}` : ''}
+                  {consultation.roomNumber ? `, Room ${consultation.roomNumber}` : ''}
+                </span>
+                {consultation.contactNumber && (
+                  <span className="text-[#5EEAD4] block">
+                    Contact: {consultation.contactNumber}
+                  </span>
+                )}
+              </div>
+            )}
+            {consultation.consultationType === 'Phone' && (
               <div className="col-span-2">
-                <span className="text-[#94A3B8] block">Location</span>
-                <span className="text-[#E2E8F0]">{consultation.location}</span>
+                <span className="text-[#94A3B8] block">Callback Time &amp; Notes</span>
+                <span className="text-[#E2E8F0]">
+                  {consultation.callbackTime || consultation.time} — {consultation.instructions}
+                </span>
               </div>
             )}
           </div>
+
+          {/* Role-Gated Post-Consultation Feedback */}
+          {(() => {
+            const fb = feedbackList.find(
+              (f) => f.appointmentId === consultation.appointmentId
+            );
+            if (!fb) return null;
+            const authorized =
+              coordinatorRole === 'Case Coordinator' ||
+              coordinatorRole === 'Department Lead';
+            return (
+              <div className="p-3 rounded-[11px] bg-[#10332A]/70 border border-[#1D6B53] text-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#34D399] flex items-center gap-1.5">
+                    <Star className="w-3.5 h-3.5 fill-[#FBBF24] text-[#FBBF24]" />
+                    Student Post-Consultation Feedback
+                  </span>
+                  <Badge variant="emerald">{coordinatorRole}</Badge>
+                </div>
+                {authorized ? (
+                  <div className="space-y-1 text-[#CBD5E1]">
+                    <p>
+                      <strong className="text-[#F1F5F9]">Overall Rating:</strong>{' '}
+                      {fb.rating} / 5 stars
+                    </p>
+                    <p>
+                      <strong className="text-[#F1F5F9]">Helpful:</strong> {fb.helpful} •{' '}
+                      <strong className="text-[#F1F5F9]">Comfortable:</strong>{' '}
+                      {fb.comfortable} •{' '}
+                      <strong className="text-[#F1F5F9]">Another session:</strong>{' '}
+                      {fb.anotherSession}
+                    </p>
+                    {fb.comments && (
+                      <p className="p-2 rounded bg-[#0E1A2B] border border-[#243B55] text-[#E2E8F0] italic">
+                        “{fb.comments}”
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[#94A3B8]">
+                    Feedback submitted ({fb.rating}/5). Detailed comments are restricted to Case Coordinators and Department Leads.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {/* 8-Status Appointment Dropdown */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#243B55]">

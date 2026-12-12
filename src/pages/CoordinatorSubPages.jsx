@@ -484,8 +484,7 @@ export function AnalyticsPage() {
 }
 
 export function SettingsPage() {
-  const { resetAllDemoData } = useApp();
-  const [coordinatorViewMode, setCoordinatorViewMode] = useState('Case Coordinator');
+  const { resetAllDemoData, coordinatorRole, setCoordinatorRole } = useApp();
 
   return (
     <motion.div
@@ -515,9 +514,9 @@ export function SettingsPage() {
             <button
               key={r}
               type="button"
-              onClick={() => setCoordinatorViewMode(r)}
+              onClick={() => setCoordinatorRole(r)}
               className={`p-3 rounded-[12px] border text-left text-xs cursor-pointer transition-colors ${
-                coordinatorViewMode === r
+                coordinatorRole === r
                   ? 'border-[#2DD4BF] bg-[#133840]/60 font-semibold text-[#5EEAD4]'
                   : 'border-[#243B55] bg-[#0E1A2B] text-[#94A3B8]'
               }`}
@@ -527,7 +526,7 @@ export function SettingsPage() {
           ))}
         </div>
         <p className="text-xs text-[#94A3B8]">
-          Active simulated scope: <strong className="text-[#F1F5F9]">{coordinatorViewMode}</strong> — sees only fields explicitly approved by students in their Support Passport.
+          Active simulated scope: <strong className="text-[#F1F5F9]">{coordinatorRole}</strong> — sees only fields approved in Support Passports, and restricts sensitive post-consultation feedback comments to Case Coordinators and Department Leads.
         </p>
       </div>
 

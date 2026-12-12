@@ -26,6 +26,7 @@ import {
   createAvailabilitySlot,
   getAllAppointments,
   getAllConsultations,
+  getAllFeedback,
   getAppointmentById,
   getWaitlistEntries,
   releaseAvailabilitySlot,
@@ -34,6 +35,7 @@ import {
   resetAppointmentsToDemo,
   resolveConsultationReschedule,
   scheduleOrUpdateConsultation,
+  submitConsultationFeedback,
   updateConsultationStatus,
 } from '../services/appointmentService';
 
@@ -105,7 +107,9 @@ export function AppProvider({ children }) {
   const [consents, setConsents] = useState(() => getAllConsents());
   const [appointments, setAppointments] = useState(() => getAllAppointments());
   const [consultations, setConsultations] = useState(() => getAllConsultations());
+  const [feedbackList, setFeedbackList] = useState(() => getAllFeedback());
   const [waitlistEntries, setWaitlistEntries] = useState(() => getWaitlistEntries());
+  const [coordinatorRole, setCoordinatorRole] = useState('Case Coordinator');
 
   const [notifications, setNotifications] = useState(() => {
     try {
@@ -215,6 +219,7 @@ export function AppProvider({ children }) {
     setConsents(getAllConsents());
     setAppointments(getAllAppointments());
     setConsultations(getAllConsultations());
+    setFeedbackList(getAllFeedback());
     setWaitlistEntries(getWaitlistEntries());
   }, []);
 
@@ -467,8 +472,14 @@ export function AppProvider({ children }) {
 
       pushNotification({
         audience: 'student',
-        title: `Consultation status: ${newStatus}`,
-        message: `${updated.department} consultation (${updated.appointmentId}) is now ${newStatus}.`,
+        title:
+          newStatus === 'Completed'
+            ? 'Consultation completed — Share your feedback'
+            : `Consultation status: ${newStatus}`,
+        message:
+          newStatus === 'Completed'
+            ? `Your ${updated.department} session (${updated.appointmentId}) is marked Completed. Please share your optional feedback under My Requests.`
+            : `${updated.department} consultation (${updated.appointmentId}) is now ${newStatus}.`,
         requestId: updated.requestId,
         appointmentId: updated.appointmentId,
       });
@@ -479,6 +490,36 @@ export function AppProvider({ children }) {
         description: `${updated.appointmentId} → ${newStatus}`,
       });
       return updated;
+    },
+    [addToast, pushNotification, refreshState]
+  );
+
+  const submitStudentFeedback = useCallback(
+    (payload) => {
+      const res = submitConsultationFeedback(payload);
+      if (!res.ok) {
+        addToast({
+          title: 'Could not submit feedback',
+          description: res.error,
+          type: 'warning',
+        });
+        return res;
+      }
+
+      pushNotification({
+        audience: 'coordinator',
+        title: 'Post-consultation feedback received',
+        message: `Authorized feedback (${res.feedback.rating}/5 stars) submitted for ${payload.appointmentId} (${payload.requestId}).`,
+        requestId: payload.requestId,
+        appointmentId: payload.appointmentId,
+      });
+
+      refreshState();
+      addToast({
+        title: 'Thank you for your feedback',
+        description: 'Your feedback helps us improve student support services.',
+      });
+      return res;
     },
     [addToast, pushNotification, refreshState]
   );
@@ -782,6 +823,9 @@ export function AppProvider({ children }) {
     consents,
     appointments,
     consultations,
+    feedbackList,
+    coordinatorRole,
+    setCoordinatorRole,
     waitlistEntries,
     activeJourney,
     startNewJourney,
@@ -793,6 +837,7 @@ export function AppProvider({ children }) {
     coordinatorUpdateConsultationStatus,
     coordinatorResolveReschedule,
     studentRequestReschedule,
+    submitStudentFeedback,
     studentCancelConsultation,
     coordinatorCreateSlot,
     coordinatorReleaseSlot,
