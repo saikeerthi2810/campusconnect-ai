@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --cc-navy: #0B1522;
+    --cc-navy-secondary: #172940;
+    --cc-surface: #122033;
+    --cc-surface-elevated: #172940;
+    --cc-teal: #1FB6B4;
+    --cc-teal-soft: #133840;
+    --cc-emerald: #34D399;
+    --cc-bg: #0B1522;
+    --cc-text: #F1F5F9;
+    --cc-text-secondary: #94A3B8;
+    --cc-border: #243B55;
+    --cc-amber: #FBBF24;
+    --cc-red: #F87171;
+  }
+
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #0B1522;
+    color: #F1F5F9;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #0B1522;
+    color: #F1F5F9;
+    overflow-x: hidden;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #2DD4BF;
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle custom scrollbars for dark enterprise panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B1522;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2C4666;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3B5B82;
+}
+
+.cc-card {
+  background: #122033;
+  border: 1px solid #243B55;
+  border-radius: 16px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), 0 10px 24px rgba(2, 8, 18, 0.22);
+}
+
+.cc-card-hover {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.cc-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+  border-color: #36567A;
+  background: #15253B;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,329 @@
+import React, { useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  ArrowRight,
+  Building2,
+  CalendarClock,
+  ShieldCheck,
+  RotateCcw,
+  Lock,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { DEPARTMENTS, DEPARTMENT_BY_ID } from '../data/departments';
+import { AI_MODE_INFO } from '../services/aiService';
+import { Badge, Button } from '../components/ui/Primitives';
+import { AnalyticsCharts } from '../components/coordinator/AnalyticsCharts';
+import { RequestDetailsPanel } from '../components/coordinator/RequestDetailsPanel';
+
+export function ReferralManagement() {
+  const { requests } = useApp();
+  const [selectedId, setSelectedId] = useState(
+    () => requests.find((r) => r.pendingTransfer)?.id || requests[0]?.id
+  );
+
+  const pendingOrTransferred = requests.filter(
+    (r) =>
+      r.pendingTransfer ||
+      r.handoffHistory.some((h) => h.type.includes('transfer'))
+  );
+
+  const activeRequest =
+    requests.find((r) => r.id === selectedId) || pendingOrTransferred[0] || requests[0];
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-6"
+    >
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-[#F1F5F9]">
+            Referral &amp; Warm Handoff Management
+          </h1>
+          <Badge variant="demo">DEMO DATA – SIMULATED</Badge>
+        </div>
+        <p className="text-sm text-[#94A3B8]">
+          Track active cross-department transfers awaiting or completing student consent approval.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="xl:col-span-6 space-y-3">
+          {pendingOrTransferred.map((req) => (
+            <button
+              key={req.id}
+              type="button"
+              onClick={() => setSelectedId(req.id)}
+              className={`w-full text-left cc-card p-4 transition-all cursor-pointer ${
+                activeRequest?.id === req.id
+                  ? 'border-2 border-[#2DD4BF] bg-[#133840]/35'
+                  : 'hover:border-[#36567A]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs font-bold text-[#F1F5F9]">
+                  {req.id} • {req.studentName}
+                </span>
+                <Badge variant={req.pendingTransfer ? 'amber' : 'emerald'}>
+                  {req.status}
+                </Badge>
+              </div>
+              {req.pendingTransfer ? (
+                <p className="text-xs text-[#FBBF24] mt-1.5 flex items-center gap-1.5 font-medium">
+                  {DEPARTMENT_BY_ID[req.pendingTransfer.originalDepartment]?.name}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  {DEPARTMENT_BY_ID[req.pendingTransfer.proposedDepartment]?.name}
+                  <span>(Awaiting student approval)</span>
+                </p>
+              ) : (
+                <p className="text-xs text-[#94A3B8] mt-1.5">
+                  Current department: {DEPARTMENT_BY_ID[req.departmentId]?.name}
+                </p>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="xl:col-span-6">
+          {activeRequest && (
+            <RequestDetailsPanel key={activeRequest.id} request={activeRequest} />
+          )}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+export function DepartmentsPage() {
+  const { requests } = useApp();
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-6"
+    >
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-[#F1F5F9]">
+            12 Support Departments (Demo Config)
+          </h1>
+          <Badge variant="demo">DEMO DATA – SIMULATED</Badge>
+        </div>
+        <p className="text-sm text-[#94A3B8]">
+          Routing mappings, simulated capacity indicators, and response SLAs. Not live university availability.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {DEPARTMENTS.map((dept) => {
+          const count = requests.filter((r) => r.departmentId === dept.id).length;
+          return (
+            <div key={dept.id} className="cc-card p-5 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#133840] border border-[#1F5E66] text-[#5EEAD4] flex items-center justify-center">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-[#F1F5F9]">{dept.name}</h2>
+                    <p className="text-[11px] text-[#94A3B8]">{dept.category}</p>
+                  </div>
+                </div>
+                <Badge variant="neutral">{count} active</Badge>
+              </div>
+
+              <p className="text-xs text-[#94A3B8] leading-relaxed">
+                {dept.description}
+              </p>
+
+              <div className="space-y-1 pt-2 border-t border-[#243B55] text-xs">
+                <div className="flex justify-between">
+                  <span className="text-[#94A3B8]">Simulated capacity</span>
+                  <strong className="text-[#F1F5F9]">{dept.demoCapacityPct}%</strong>
+                </div>
+                <div className="w-full h-1.5 bg-[#0E1A2B] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      dept.demoCapacityPct > 85 ? 'bg-[#FBBF24]' : 'bg-[#2DD4BF]'
+                    }`}
+                    style={{ width: `${dept.demoCapacityPct}%` }}
+                  />
+                </div>
+                <div className="flex justify-between pt-1">
+                  <span className="text-[#94A3B8]">Typical wait (demo)</span>
+                  <span className="font-medium text-[#CBD5E1]">{dept.avgWaitLabel}</span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </motion.div>
+  );
+}
+
+export function AvailabilityPage() {
+  const { appointments, bookAppointmentSlot } = useApp();
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-6"
+    >
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-[#F1F5F9]">
+            Appointment Availability (Demo Slots)
+          </h1>
+          <Badge variant="demo">DEMO DATA – SIMULATED</Badge>
+        </div>
+        <p className="text-sm text-[#94A3B8]">
+          Configurable sample appointment slots for Lane B triage. Explicitly separated from real institutional calendars.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {appointments.map((slot) => {
+          const dept = DEPARTMENT_BY_ID[slot.departmentId];
+          const isBooked = slot.bookingStatus === 'booked';
+          return (
+            <div key={slot.id} className="cc-card p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant={isBooked ? 'emerald' : 'teal'}>
+                    {isBooked ? 'Booked (Demo)' : slot.availability}
+                  </Badge>
+                  <span className="font-mono text-[11px] text-[#94A3B8]">{slot.id}</span>
+                </div>
+                <h2 className="text-sm font-bold text-[#F1F5F9]">{slot.title}</h2>
+                <p className="text-xs font-medium text-[#5EEAD4]">{dept?.name}</p>
+                <p className="text-xs text-[#CBD5E1] flex items-center gap-1.5">
+                  <CalendarClock className="w-3.5 h-3.5 text-[#94A3B8]" />
+                  {slot.date} at {slot.time} • {slot.format}
+                </p>
+              </div>
+              <Button
+                variant={isBooked ? 'secondary' : 'teal'}
+                size="sm"
+                disabled={isBooked}
+                onClick={() => bookAppointmentSlot(slot.id)}
+              >
+                {isBooked ? 'Reserved in Demo' : 'Reserve Demo Slot'}
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+    </motion.div>
+  );
+}
+
+export function AnalyticsPage() {
+  const { requests } = useApp();
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-[#F1F5F9]">
+              Routing &amp; Capacity Analytics
+            </h1>
+            <Badge variant="demo">DEMO DATA – SIMULATED</Badge>
+          </div>
+          <p className="text-sm text-[#94A3B8]">
+            Aggregate demand patterns across departments. Sensitive student details are never surfaced in aggregate reporting.
+          </p>
+        </div>
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#133840] border border-[#1F5E66] text-[#5EEAD4] text-xs font-semibold">
+          <Lock className="w-3.5 h-3.5" /> Zero PII in Analytics
+        </div>
+      </div>
+
+      <AnalyticsCharts requests={requests} />
+    </motion.div>
+  );
+}
+
+export function SettingsPage() {
+  const { resetAllDemoData } = useApp();
+  const [coordinatorViewMode, setCoordinatorViewMode] = useState('Case Coordinator');
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="max-w-3xl space-y-6"
+    >
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-[#F1F5F9]">
+            Console Governance &amp; Demo Settings
+          </h1>
+          <Badge variant="demo">SIMULATED CONFIG</Badge>
+        </div>
+        <p className="text-sm text-[#94A3B8]">
+          Inspect role-based view boundaries, rules-first AI configuration, and reset demo data.
+        </p>
+      </div>
+
+      <div className="cc-card p-6 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#F1F5F9]">
+          <ShieldCheck className="w-4 h-4 text-[#2DD4BF]" />
+          Conceptual Role-Based View Scope
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {['Case Coordinator', 'Department Lead', 'Privacy Auditor'].map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setCoordinatorViewMode(r)}
+              className={`p-3 rounded-[12px] border text-left text-xs cursor-pointer transition-colors ${
+                coordinatorViewMode === r
+                  ? 'border-[#2DD4BF] bg-[#133840]/60 font-semibold text-[#5EEAD4]'
+                  : 'border-[#243B55] bg-[#0E1A2B] text-[#94A3B8]'
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-[#94A3B8]">
+          Active simulated scope: <strong className="text-[#F1F5F9]">{coordinatorViewMode}</strong> — sees only fields explicitly approved by students in their Support Passport.
+        </p>
+      </div>
+
+      <div className="cc-card p-6 space-y-3">
+        <h2 className="text-sm font-bold text-[#F1F5F9]">
+          AI &amp; Deterministic Safety Architecture
+        </h2>
+        <p className="text-xs text-[#E2E8F0] leading-relaxed">
+          <strong>Engine Mode:</strong> {AI_MODE_INFO.label}
+        </p>
+        <p className="text-xs text-[#94A3B8] leading-relaxed">
+          {AI_MODE_INFO.disclaimer} Fixed safety rules run deterministically before any natural-language classification.
+        </p>
+      </div>
+
+      <div className="cc-card p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-bold text-[#F1F5F9]">Reset Demo Environment</h2>
+          <p className="text-xs text-[#94A3B8]">
+            Restore all requests, consents, and simulated appointments to the initial Track 01 challenge state.
+          </p>
+        </div>
+        <Button variant="secondary" onClick={resetAllDemoData}>
+          <RotateCcw className="w-4 h-4" />
+          Reset Demo Data
+        </Button>
+      </div>
+    </motion.div>
+  );
+}
