@@ -9,18 +9,33 @@ import {
   ArrowRight,
   Lock,
   X,
+  UserPlus,
+  CalendarPlus,
+  CalendarClock,
+  RefreshCw,
 } from 'lucide-react';
-import { DEPARTMENTS, DEPARTMENT_BY_ID } from '../../data/departments';
+import {
+  DEPARTMENTS,
+  DEPARTMENT_BY_ID,
+  DEPARTMENT_STAFF,
+} from '../../data/departments';
 import { REQUEST_STATUSES } from '../../services/requestService';
+import { CONSULTATION_STATUSES } from '../../services/appointmentService';
 import { useApp } from '../../context/AppContext';
 import { Badge, Button, Modal } from '../ui/Primitives';
+import { ScheduleConsultationModal } from './ScheduleConsultationModal';
+import { statusBadgeVariant } from '../student/ConsultationCard';
 
 export function RequestDetailsPanel({ request, onClose }) {
   const {
+    consultations,
     coordinatorAcceptRequest,
+    coordinatorAssignStaff,
     coordinatorRequestInfo,
     coordinatorProposeTransfer,
     coordinatorUpdateStatus,
+    coordinatorUpdateConsultationStatus,
+    coordinatorResolveReschedule,
   } = useApp();
 
   const defaultAltDept =
@@ -44,10 +59,32 @@ export function RequestDetailsPanel({ request, onClose }) {
   const [altDeptId, setAltDeptId] = useState(defaultAltDept);
   const [transferReason, setTransferReason] = useState(defaultReason);
 
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignDeptId, setAssignDeptId] = useState(
+    request?.departmentId || 'counselling'
+  );
+  const [assignStaffName, setAssignStaffName] = useState(
+    request?.assignedStaff ||
+      DEPARTMENT_STAFF[request?.departmentId || 'counselling']?.[0] ||
+      'Counsellor A'
+  );
+
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+
+  const [proposeAltOpen, setProposeAltOpen] = useState(false);
+  const [altDate, setAltDate] = useState('');
+  const [altTime, setAltTime] = useState('15:00');
+  const [declineOpen, setDeclineOpen] = useState(false);
+  const [declineNote, setDeclineNote] = useState(
+    'Original slot remains the earliest available session with your assigned counsellor.'
+  );
+
   if (!request) return null;
 
   const currentDept = DEPARTMENT_BY_ID[request.departmentId];
   const consented = request.consentedFields || [];
+  const consultation =
+    consultations.find((c) => c.requestId === request.id) || null;
 
   const handleProposeSubmit = (e) => {
     e.preventDefault();
@@ -65,6 +102,37 @@ export function RequestDetailsPanel({ request, onClose }) {
     if (!infoQuestion.trim()) return;
     coordinatorRequestInfo(request.id, infoQuestion.trim());
     setInfoModalOpen(false);
+  };
+
+  const handleAssignSubmit = (e) => {
+    e.preventDefault();
+    coordinatorAssignStaff(request.id, {
+      departmentId: assignDeptId,
+      assignedStaff: assignStaffName,
+    });
+    setAssignModalOpen(false);
+  };
+
+  const handleProposeAltSubmit = (e) => {
+    e.preventDefault();
+    if (!consultation || !altDate || !altTime) return;
+    const res = coordinatorResolveReschedule(consultation.appointmentId, {
+      action: 'propose',
+      newDate: altDate,
+      newTime: altTime,
+      responseNote: `Coordinator proposed alternative slot: ${altDate} at ${altTime}.`,
+    });
+    if (res.ok) setProposeAltOpen(false);
+  };
+
+  const handleDeclineSubmit = (e) => {
+    e.preventDefault();
+    if (!consultation || !declineNote.trim()) return;
+    coordinatorResolveReschedule(consultation.appointmentId, {
+      action: 'decline',
+      responseNote: declineNote.trim(),
+    });
+    setDeclineOpen(false);
   };
 
   return (
@@ -97,8 +165,14 @@ export function RequestDetailsPanel({ request, onClose }) {
             {request.studentName}
           </h3>
           <p className="text-xs text-[#94A3B8]">
-            Assigned: <strong className="text-[#E2E8F0]">{currentDept?.name}</strong> •
-            Preferred contact: <strong className="text-[#E2E8F0]">{request.preferredContact}</strong>
+            Dept: <strong className="text-[#E2E8F0]">{currentDept?.name}</strong>
+            {request.assignedStaff && (
+              <>
+                {' '}• Staff:{' '}
+                <strong className="text-[#5EEAD4]">{request.assignedStaff}</strong>
+              </>
+            )}
+            {' '}• Contact: <strong className="text-[#E2E8F0]">{request.preferredContact}</strong>
           </p>
         </div>
 
@@ -143,14 +217,26 @@ export function RequestDetailsPanel({ request, onClose }) {
         </p>
       </div>
 
-      {/* Primary Three Staff Actions */}
+      {/* Primary Coordinator Actions (All 5 Actions) */}
       <div className="space-y-2.5">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
           Coordinator Actions
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+
+        {/* Prominent Schedule Consultation CTA */}
+        <Button
+          variant="teal"
+          size="md"
+          className="w-full"
+          onClick={() => setScheduleModalOpen(true)}
+        >
+          <CalendarPlus className="w-4 h-4" />
+          {consultation ? 'Update / Reschedule Consultation' : 'Schedule Consultation'}
+        </Button>
+
+        <div className="grid grid-cols-2 gap-2">
           <Button
-            variant="teal"
+            variant="secondary"
             size="sm"
             onClick={() =>
               coordinatorAcceptRequest(
@@ -159,8 +245,24 @@ export function RequestDetailsPanel({ request, onClose }) {
               )
             }
           >
-            <CheckCircle2 className="w-4 h-4" />
+            <CheckCircle2 className="w-4 h-4 text-[#34D399]" />
             Accept Request
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              const dId = request.departmentId || 'counselling';
+              setAssignDeptId(dId);
+              setAssignStaffName(
+                request.assignedStaff || DEPARTMENT_STAFF[dId]?.[0] || 'Counsellor A'
+              );
+              setAssignModalOpen(true);
+            }}
+          >
+            <UserPlus className="w-4 h-4 text-[#2DD4BF]" />
+            Assign Support Staff
           </Button>
 
           <Button
@@ -168,7 +270,7 @@ export function RequestDetailsPanel({ request, onClose }) {
             size="sm"
             onClick={() => setInfoModalOpen(true)}
           >
-            <MessageSquarePlus className="w-4 h-4 text-[#2DD4BF]" />
+            <MessageSquarePlus className="w-4 h-4 text-[#38BDF8]" />
             Request More Info
           </Button>
 
@@ -183,7 +285,139 @@ export function RequestDetailsPanel({ request, onClose }) {
         </div>
       </div>
 
-      {/* Update Status Control */}
+      {/* Scheduled Consultation Management Card */}
+      {consultation && (
+        <div className="rounded-[14px] bg-[#0E1A2B] border border-[#2C4666] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5EEAD4] flex items-center gap-1.5">
+              <CalendarClock className="w-4 h-4" />
+              Consultation • {consultation.appointmentId}
+            </span>
+            <Badge variant={statusBadgeVariant(consultation.status)}>
+              {consultation.status}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <span className="text-[#94A3B8] block">Staff</span>
+              <strong className="text-[#F1F5F9]">{consultation.assignedStaff}</strong>
+            </div>
+            <div>
+              <span className="text-[#94A3B8] block">Mode &amp; Duration</span>
+              <strong className="text-[#F1F5F9]">
+                {consultation.consultationType} ({consultation.duration}m)
+              </strong>
+            </div>
+            <div className="col-span-2">
+              <span className="text-[#94A3B8] block">When</span>
+              <strong className="text-[#5EEAD4]">
+                {consultation.date} at {consultation.time}
+              </strong>
+            </div>
+            {consultation.meetingLink && (
+              <div className="col-span-2">
+                <span className="text-[#94A3B8] block">Meeting Link</span>
+                <span className="text-[#5EEAD4] break-all">
+                  {consultation.meetingLink}
+                </span>
+              </div>
+            )}
+            {consultation.location && (
+              <div className="col-span-2">
+                <span className="text-[#94A3B8] block">Location</span>
+                <span className="text-[#E2E8F0]">{consultation.location}</span>
+              </div>
+            )}
+          </div>
+
+          {/* 8-Status Appointment Dropdown */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#243B55]">
+            <label
+              htmlFor={`apt-status-${consultation.appointmentId}`}
+              className="text-xs font-semibold text-[#E2E8F0]"
+            >
+              Consultation Status:
+            </label>
+            <select
+              id={`apt-status-${consultation.appointmentId}`}
+              value={consultation.status}
+              onChange={(e) =>
+                coordinatorUpdateConsultationStatus(
+                  consultation.appointmentId,
+                  e.target.value
+                )
+              }
+              className="px-2.5 py-1.5 rounded-[9px] bg-[#122033] border border-[#2C4666] text-xs font-medium text-[#F1F5F9]"
+            >
+              {CONSULTATION_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Student Reschedule Request Review */}
+          {consultation.rescheduleRequest?.decision === 'pending' && (
+            <div className="p-3 rounded-[11px] bg-[#33250B]/80 border border-[#6B4C12] space-y-2.5 text-xs">
+              <div className="flex items-center gap-1.5 font-bold text-[#FBBF24]">
+                <RefreshCw className="w-3.5 h-3.5" />
+                Student Requested Reschedule
+              </div>
+              <p className="text-[#FDE68A]">
+                Requested:{' '}
+                <strong>
+                  {consultation.rescheduleRequest.preferredDate} at{' '}
+                  {consultation.rescheduleRequest.preferredTime}
+                </strong>
+                <br />
+                Reason: {consultation.rescheduleRequest.reason}
+                {consultation.rescheduleRequest.message && (
+                  <>
+                    <br />
+                    Note: {consultation.rescheduleRequest.message}
+                  </>
+                )}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="teal"
+                  size="sm"
+                  onClick={() =>
+                    coordinatorResolveReschedule(consultation.appointmentId, {
+                      action: 'approve',
+                    })
+                  }
+                >
+                  Approve New Time
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setAltDate(consultation.rescheduleRequest.preferredDate);
+                    setAltTime(consultation.rescheduleRequest.preferredTime);
+                    setProposeAltOpen(true);
+                  }}
+                >
+                  Propose Alternative
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDeclineOpen(true)}
+                  className="text-[#F87171]"
+                >
+                  Decline
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Update Request Stage Control */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[12px] bg-[#0E1A2B] border border-[#243B55]">
         <label
           htmlFor={`status-${request.id}`}
@@ -218,7 +452,7 @@ export function RequestDetailsPanel({ request, onClose }) {
         </div>
       )}
 
-      {/* Handoff History */}
+      {/* Handoff & Audit History */}
       <div className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
           Handoff &amp; Audit History
@@ -231,7 +465,9 @@ export function RequestDetailsPanel({ request, onClose }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[#F1F5F9] inline-flex items-center gap-1">
-                  {h.originalDepartment && h.proposedDepartment && h.originalDepartment !== h.proposedDepartment ? (
+                  {h.originalDepartment &&
+                  h.proposedDepartment &&
+                  h.originalDepartment !== h.proposedDepartment ? (
                     <>
                       {DEPARTMENT_BY_ID[h.originalDepartment]?.shortName}
                       <ArrowRight className="w-3 h-3 text-[#2DD4BF]" />
@@ -254,6 +490,169 @@ export function RequestDetailsPanel({ request, onClose }) {
           ))}
         </div>
       </div>
+
+      {/* Schedule Consultation Modal */}
+      {scheduleModalOpen && (
+        <ScheduleConsultationModal
+          isOpen={scheduleModalOpen}
+          onClose={() => setScheduleModalOpen(false)}
+          request={request}
+          existingConsultation={consultation}
+        />
+      )}
+
+      {/* Assign Support Staff Modal */}
+      <Modal
+        isOpen={assignModalOpen}
+        onClose={() => setAssignModalOpen(false)}
+        title="Assign Support Department & Staff"
+        subtitle={`Assign a coordinator or specialist to ${request.id}`}
+      >
+        <form onSubmit={handleAssignSubmit} className="space-y-4">
+          <div className="space-y-1">
+            <label
+              htmlFor="assign-dept"
+              className="text-xs font-semibold text-[#E2E8F0] block"
+            >
+              Support Department
+            </label>
+            <select
+              id="assign-dept"
+              value={assignDeptId}
+              onChange={(e) => {
+                const next = e.target.value;
+                setAssignDeptId(next);
+                setAssignStaffName(
+                  DEPARTMENT_STAFF[next]?.[0] || 'Assigned Coordinator'
+                );
+              }}
+              className="w-full px-3 py-2.5 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+            >
+              {DEPARTMENTS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label
+              htmlFor="assign-staff"
+              className="text-xs font-semibold text-[#E2E8F0] block"
+            >
+              Assigned Support Staff
+            </label>
+            <select
+              id="assign-staff"
+              value={assignStaffName}
+              onChange={(e) => setAssignStaffName(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+            >
+              {(DEPARTMENT_STAFF[assignDeptId] || ['Assigned Coordinator']).map(
+                (st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                )
+              )}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setAssignModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="teal">
+              Save Assignment
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Propose Alternative Reschedule Time Modal */}
+      <Modal
+        isOpen={proposeAltOpen}
+        onClose={() => setProposeAltOpen(false)}
+        title="Propose Alternative Consultation Time"
+      >
+        <form onSubmit={handleProposeAltSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#E2E8F0] block">
+                Alternative Date
+              </label>
+              <input
+                type="date"
+                required
+                value={altDate}
+                onChange={(e) => setAltDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#E2E8F0] block">
+                Alternative Time
+              </label>
+              <input
+                type="time"
+                required
+                value={altTime}
+                onChange={(e) => setAltTime(e.target.value)}
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setProposeAltOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="teal">
+              Send Alternative Time
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Decline Reschedule Modal */}
+      <Modal
+        isOpen={declineOpen}
+        onClose={() => setDeclineOpen(false)}
+        title="Decline Reschedule Request"
+      >
+        <form onSubmit={handleDeclineSubmit} className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-[#E2E8F0] block">
+              Explanation shown to student *
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={declineNote}
+              onChange={(e) => setDeclineNote(e.target.value)}
+              className="w-full p-3 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setDeclineOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger">
+              Decline &amp; Keep Original Time
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Propose Alternative Department Modal */}
       <Modal

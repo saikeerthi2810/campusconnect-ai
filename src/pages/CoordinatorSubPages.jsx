@@ -7,11 +7,19 @@ import {
   ShieldCheck,
   RotateCcw,
   Lock,
+  Plus,
+  Trash2,
+  Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { DEPARTMENTS, DEPARTMENT_BY_ID } from '../data/departments';
+import {
+  DEPARTMENTS,
+  DEPARTMENT_BY_ID,
+  DEPARTMENT_STAFF,
+} from '../data/departments';
+import { STUDENT_BY_ID } from '../data/demoStudents';
 import { AI_MODE_INFO } from '../services/aiService';
-import { Badge, Button } from '../components/ui/Primitives';
+import { Badge, Button, Modal } from '../components/ui/Primitives';
 import { AnalyticsCharts } from '../components/coordinator/AnalyticsCharts';
 import { RequestDetailsPanel } from '../components/coordinator/RequestDetailsPanel';
 
@@ -165,7 +173,40 @@ export function DepartmentsPage() {
 }
 
 export function AvailabilityPage() {
-  const { appointments, bookAppointmentSlot } = useApp();
+  const {
+    appointments,
+    waitlistEntries,
+    coordinatorCreateSlot,
+    coordinatorReleaseSlot,
+    coordinatorRemoveWaitlist,
+  } = useApp();
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [deptId, setDeptId] = useState('counselling');
+  const [staff, setStaff] = useState(DEPARTMENT_STAFF.counselling[0]);
+  const [slotDate, setSlotDate] = useState(() => {
+    const d = new Date(Date.now() + 86400000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+  });
+  const [slotTime, setSlotTime] = useState('11:00');
+  const [slotDuration, setSlotDuration] = useState(30);
+  const [slotFormat, setSlotFormat] = useState('Online');
+
+  const handleAddSlot = (e) => {
+    e.preventDefault();
+    coordinatorCreateSlot({
+      departmentId: deptId,
+      assignedStaff: staff,
+      title: `${DEPARTMENT_BY_ID[deptId]?.shortName} Consultation Slot (Simulated)`,
+      date: slotDate,
+      time24: slotTime,
+      duration: Number(slotDuration),
+      format: slotFormat,
+    });
+    setAddOpen(false);
+  };
 
   return (
     <motion.div
@@ -173,16 +214,23 @@ export function AvailabilityPage() {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-6"
     >
-      <div>
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold text-[#F1F5F9]">
-            Appointment Availability (Demo Slots)
-          </h1>
-          <Badge variant="demo">DEMO DATA – SIMULATED</Badge>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-[#F1F5F9]">
+              Appointment Availability (Demo Slots)
+            </h1>
+            <Badge variant="demo">DEMO DATA – SIMULATED</Badge>
+          </div>
+          <p className="text-sm text-[#94A3B8]">
+            Manage simulated consultation slots synced with coordinator scheduling and student cancellation release.
+          </p>
         </div>
-        <p className="text-sm text-[#94A3B8]">
-          Configurable sample appointment slots for Lane B triage. Explicitly separated from real institutional calendars.
-        </p>
+
+        <Button variant="teal" size="sm" onClick={() => setAddOpen(true)}>
+          <Plus className="w-4 h-4" />
+          Add Simulated Slot
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -199,24 +247,207 @@ export function AvailabilityPage() {
                   <span className="font-mono text-[11px] text-[#94A3B8]">{slot.id}</span>
                 </div>
                 <h2 className="text-sm font-bold text-[#F1F5F9]">{slot.title}</h2>
-                <p className="text-xs font-medium text-[#5EEAD4]">{dept?.name}</p>
+                <p className="text-xs font-medium text-[#5EEAD4]">
+                  {dept?.name} {slot.assignedStaff ? `• ${slot.assignedStaff}` : ''}
+                </p>
                 <p className="text-xs text-[#CBD5E1] flex items-center gap-1.5">
                   <CalendarClock className="w-3.5 h-3.5 text-[#94A3B8]" />
                   {slot.date} at {slot.time} • {slot.format}
                 </p>
+                {isBooked && slot.bookedByRequestId && (
+                  <p className="text-[11px] text-[#34D399] font-medium">
+                    Linked Request: {slot.bookedByRequestId}
+                  </p>
+                )}
               </div>
-              <Button
-                variant={isBooked ? 'secondary' : 'teal'}
-                size="sm"
-                disabled={isBooked}
-                onClick={() => bookAppointmentSlot(slot.id)}
-              >
-                {isBooked ? 'Reserved in Demo' : 'Reserve Demo Slot'}
-              </Button>
+
+              {isBooked ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => coordinatorReleaseSlot(slot.id)}
+                >
+                  Release Slot
+                </Button>
+              ) : (
+                <div className="text-[11px] text-[#94A3B8] pt-1 border-t border-[#243B55]">
+                  Available for student selection or coordinator scheduling
+                </div>
+              )}
             </div>
           );
         })}
       </div>
+
+      {/* Cancellation Waitlist Management */}
+      <div className="cc-card p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#2DD4BF]" />
+            <h2 className="text-sm font-bold text-[#F1F5F9]">
+              Cancellation Waiting List ({waitlistEntries.length})
+            </h2>
+          </div>
+          <Badge variant="demo">SIMULATED WAITLIST</Badge>
+        </div>
+
+        {waitlistEntries.length === 0 ? (
+          <p className="text-xs text-[#94A3B8]">
+            No students are currently waiting on cancellation alerts. Students can join from the Support Bridge card.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#243B55]">
+            {waitlistEntries.map((key) => {
+              const [studentId, dId] = key.split(':');
+              const studentObj = STUDENT_BY_ID[studentId];
+              const deptObj = DEPARTMENT_BY_ID[dId];
+              return (
+                <div
+                  key={key}
+                  className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <strong className="text-[#F1F5F9]">
+                      {studentObj?.name || studentId}
+                    </strong>{' '}
+                    <span className="text-[#94A3B8]">
+                      waiting for earlier{' '}
+                      <strong className="text-[#5EEAD4]">
+                        {deptObj?.name || dId}
+                      </strong>{' '}
+                      slot
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => coordinatorRemoveWaitlist(key)}
+                    aria-label="Remove waitlist entry"
+                    className="text-[#94A3B8] hover:text-[#F87171] p-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Add Simulated Slot Modal */}
+      <Modal
+        isOpen={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Add Simulated Availability Slot"
+        subtitle="Demo configuration only — not connected to live institutional calendars."
+      >
+        <form onSubmit={handleAddSlot} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#E2E8F0] block">
+                Department
+              </label>
+              <select
+                value={deptId}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setDeptId(next);
+                  setStaff(DEPARTMENT_STAFF[next]?.[0] || 'Coordinator');
+                }}
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              >
+                {DEPARTMENTS.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#E2E8F0] block">
+                Staff Member
+              </label>
+              <select
+                value={staff}
+                onChange={(e) => setStaff(e.target.value)}
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              >
+                {(DEPARTMENT_STAFF[deptId] || ['Coordinator']).map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#E2E8F0] block">
+                Date
+              </label>
+              <input
+                type="date"
+                required
+                value={slotDate}
+                onChange={(e) => setSlotDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#E2E8F0] block">
+                Time
+              </label>
+              <input
+                type="time"
+                required
+                value={slotTime}
+                onChange={(e) => setSlotTime(e.target.value)}
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#E2E8F0] block">
+                Mode
+              </label>
+              <select
+                value={slotFormat}
+                onChange={(e) => setSlotFormat(e.target.value)}
+                className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+              >
+                <option value="Online">Online</option>
+                <option value="In-person">In-person</option>
+                <option value="Phone">Phone</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-[#E2E8F0] block">
+              Duration (minutes)
+            </label>
+            <select
+              value={slotDuration}
+              onChange={(e) => setSlotDuration(Number(e.target.value))}
+              className="w-full px-3 py-2 rounded-[10px] border border-[#2C4666] bg-[#0E1A2B] text-sm text-[#F1F5F9]"
+            >
+              {[15, 30, 45, 60].map((m) => (
+                <option key={m} value={m}>
+                  {m} minutes
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="teal">
+              Add Simulated Slot
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </motion.div>
   );
 }

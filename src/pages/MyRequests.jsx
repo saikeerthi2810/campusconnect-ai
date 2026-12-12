@@ -17,6 +17,7 @@ import { DEPARTMENT_BY_ID } from '../data/departments';
 import { REQUEST_STATUSES } from '../services/requestService';
 import { Badge, Button, EmptyState } from '../components/ui/Primitives';
 import { WhileYouWaitCard } from '../components/student/WhileYouWaitCard';
+import { ConsultationCard } from '../components/student/ConsultationCard';
 
 function getStepIndex(status) {
   if (status === 'Awaiting transfer approval') return 1;
@@ -27,6 +28,7 @@ function getStepIndex(status) {
 export function MyRequests() {
   const {
     studentRequests,
+    consultations,
     studentApproveTransfer,
     studentDeclineTransfer,
     studentReplyMoreInfo,
@@ -76,6 +78,8 @@ export function MyRequests() {
         {studentRequests.map((req) => {
           const dept = DEPARTMENT_BY_ID[req.departmentId];
           const activeStep = getStepIndex(req.status);
+          const consultation =
+            consultations.find((c) => c.requestId === req.id) || null;
 
           return (
             <motion.div
@@ -109,9 +113,18 @@ export function MyRequests() {
                   <p className="text-xs text-[#94A3B8]">
                     Submitted {new Date(req.createdAt).toLocaleString()} • Preferred contact:{' '}
                     <strong className="text-[#E2E8F0]">{req.preferredContact}</strong>
+                    {req.assignedStaff && (
+                      <>
+                        {' '}• Staff:{' '}
+                        <strong className="text-[#5EEAD4]">{req.assignedStaff}</strong>
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
+
+              {/* Scheduled Consultation Card */}
+              {consultation && <ConsultationCard consultation={consultation} />}
 
               {/* Warm Handoff Approval Box (Signature Feature 04) */}
               {req.pendingTransfer && (

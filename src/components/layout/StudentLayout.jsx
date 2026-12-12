@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
+import { NotificationBell } from '../common/NotificationBell';
 import { useApp } from '../../context/AppContext';
 import { DEPARTMENT_BY_ID } from '../../data/departments';
 
@@ -85,6 +86,7 @@ export function StudentLayout() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <NotificationBell audience="student" />
             <button
               type="button"
               onClick={handleSwitchCoordinator}

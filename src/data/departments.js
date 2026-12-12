@@ -245,6 +245,21 @@ export const DEPARTMENT_BY_ID = Object.fromEntries(
   DEPARTMENTS.map((dept) => [dept.id, dept])
 );
 
+export const DEPARTMENT_STAFF = {
+  counselling: ['Counsellor A', 'Counsellor B', 'Dr. Meera Iyer (Intake)'],
+  academic: ['Academic Advisor Lin', 'Study Coach Marcus', 'Dr. S. Rao'],
+  financial: ['Financial Aid Advisor A', 'Bursary Officer Priya'],
+  welfare: ['Welfare Caseworker Sam', 'Support Navigator Elena'],
+  accommodation: ['Housing Officer R. Kapoor', 'Residential Mediator'],
+  career: ['Career Coach Devon', 'Employer Liaison Team'],
+  accessibility: ['Accessibility Specialist Nair', 'Assistive Tech Lead'],
+  health: ['Campus Nurse Triage', 'Dr. A. Menon (GP)'],
+  affairs: ['Student Affairs Officer', 'Campus Advocate'],
+  peer: ['Senior Peer Mentor', 'Evening Drop-In Coordinator'],
+  international: ['Visa & Global Advisor', 'Cultural Support Lead'],
+  protection: ['Duty Safeguarding Officer', 'Protection Case Lead'],
+};
+
 export const CRISIS_CONTACTS = [
   {
     name: 'Campus Security & 24/7 Duty Responder (Demo)',

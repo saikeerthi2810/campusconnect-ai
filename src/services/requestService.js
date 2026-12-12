@@ -314,6 +314,89 @@ export function declineTransferForHumanSupport(requestId) {
   return updated.find((r) => r.id === requestId);
 }
 
+export function assignSupportStaff(requestId, { departmentId, assignedStaff }) {
+  const now = new Date().toISOString();
+  const requests = loadRequests();
+  const updated = requests.map((req) => {
+    if (req.id !== requestId) return req;
+    const nextDept = departmentId || req.departmentId;
+    const nextStatus =
+      req.status === 'Request submitted' ? 'Coordinator reviewed' : req.status;
+    return {
+      ...req,
+      departmentId: nextDept,
+      assignedStaff,
+      status: nextStatus,
+      updatedAt: now,
+      coordinatorNote: `Assigned to ${assignedStaff}.`,
+      handoffHistory: [
+        ...req.handoffHistory,
+        {
+          id: `HO-${Date.now()}`,
+          type: 'staff_assigned',
+          originalDepartment: req.departmentId,
+          proposedDepartment: nextDept,
+          reason: `Support staff assigned: ${assignedStaff}.`,
+          status: 'assigned',
+          studentApproval: 'approved',
+          createdAt: now,
+        },
+      ],
+    };
+  });
+  saveRequests(updated);
+  return updated.find((r) => r.id === requestId);
+}
+
+export function syncRequestConsultation(
+  requestId,
+  { appointmentId, consultationStatus, departmentId = null, assignedStaff = null, auditNote = null }
+) {
+  const now = new Date().toISOString();
+  const requests = loadRequests();
+  const updated = requests.map((req) => {
+    if (req.id !== requestId) return req;
+    let nextReqStatus = req.status;
+    if (consultationStatus === 'Completed') {
+      nextReqStatus = 'Support received';
+    } else if (
+      ['Scheduled', 'Confirmed', 'In Progress', 'Reschedule Requested', 'Requested'].includes(
+        consultationStatus
+      )
+    ) {
+      nextReqStatus = 'Appointment pending';
+    } else if (consultationStatus === 'Cancelled') {
+      nextReqStatus = 'Referral accepted';
+    }
+
+    return {
+      ...req,
+      departmentId: departmentId || req.departmentId,
+      assignedStaff: assignedStaff || req.assignedStaff || null,
+      appointmentId,
+      status: nextReqStatus,
+      updatedAt: now,
+      handoffHistory: auditNote
+        ? [
+            ...req.handoffHistory,
+            {
+              id: `HO-${Date.now()}`,
+              type: 'consultation_update',
+              originalDepartment: req.departmentId,
+              proposedDepartment: departmentId || req.departmentId,
+              reason: auditNote,
+              status: consultationStatus.toLowerCase().replace(/\s+/g, '_'),
+              studentApproval: 'approved',
+              createdAt: now,
+            },
+          ]
+        : req.handoffHistory,
+    };
+  });
+  saveRequests(updated);
+  return updated.find((r) => r.id === requestId);
+}
+
 export function updateRequestStatus(requestId, status, coordinatorNote = null) {
   const now = new Date().toISOString();
   const requests = loadRequests();

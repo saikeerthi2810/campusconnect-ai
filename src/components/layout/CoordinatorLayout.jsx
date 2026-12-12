@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
+import { NotificationBell } from '../common/NotificationBell';
 import { Badge } from '../ui/Primitives';
 import { useApp } from '../../context/AppContext';
 
@@ -206,6 +207,7 @@ export function CoordinatorLayout() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <NotificationBell audience="coordinator" />
             <button
               type="button"
               onClick={handleSwitchStudent}

@@ -20,14 +20,13 @@ import {
 import { useApp } from '../context/AppContext';
 import { DEPARTMENTS, DEPARTMENT_BY_ID } from '../data/departments';
 import { CONTACT_PREFERENCES, analyzeConcerns } from '../services/routingService';
-import { getAppointmentsByDepartment } from '../services/appointmentService';
 import { Badge, Button, Modal } from '../components/ui/Primitives';
 import { UrgentSafetyScreen } from '../components/common/UrgentSafetyScreen';
 import { WhileYouWaitCard } from '../components/student/WhileYouWaitCard';
 
 export function SupportMapping() {
   const navigate = useNavigate();
-  const { activeJourney, updateJourney, addToast } = useApp();
+  const { activeJourney, updateJourney, addToast, appointments } = useApp();
 
   const analysis = useMemo(() => {
     if (activeJourney.analysis) return activeJourney.analysis;
@@ -76,8 +75,8 @@ export function SupportMapping() {
   }
 
   const primaryDept = DEPARTMENT_BY_ID[primaryDeptId] || DEPARTMENT_BY_ID.welfare;
-  const deptSlots = getAppointmentsByDepartment(primaryDeptId).filter(
-    (s) => s.bookingStatus === 'available'
+  const deptSlots = appointments.filter(
+    (s) => s.departmentId === primaryDeptId && s.bookingStatus === 'available'
   );
 
   const isExploringOnly = preferredContact === 'Explore resources first';
