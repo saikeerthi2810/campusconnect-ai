@@ -16,6 +16,8 @@ import {
   Compass,
   Sparkles,
   AlertCircle,
+  Clock,
+  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DEPARTMENTS, DEPARTMENT_BY_ID } from '../data/departments';
@@ -23,10 +25,46 @@ import { CONTACT_PREFERENCES, analyzeConcerns } from '../services/routingService
 import { Badge, Button, Modal } from '../components/ui/Primitives';
 import { UrgentSafetyScreen } from '../components/common/UrgentSafetyScreen';
 import { WhileYouWaitCard } from '../components/student/WhileYouWaitCard';
+import {
+  PeerSupportModal,
+  BreathingExerciseModal,
+  OverwhelmWorkbookModal,
+} from '../components/student/WhileYouWaitModals';
+
+const LANE_C_SHARED_RESOURCES = [
+  {
+    title: 'Peer Support Listening Drop-In',
+    type: 'Peer Support',
+    duration: 'Today 5:00 – 8:00 PM',
+    summary:
+      'Confidential, non-clinical drop-in conversation with trained student peer listeners at The Hearth Lounge or private chat.',
+  },
+  {
+    title: 'Guided Grounding and Breathing Audio',
+    type: 'Self-help',
+    duration: '5 mins',
+    summary:
+      '4-7-8 paced breathing and 5-4-3-2-1 sensory grounding exercise designed for high study or life stress moments.',
+  },
+  {
+    title: 'Academic and Life Overwhelm Workbook',
+    type: 'Workbook',
+    duration: '10 mins',
+    summary:
+      'Step-by-step worksheet to separate urgent deadlines, break tasks into 20-minute blocks, and identify campus support options.',
+  },
+];
 
 export function SupportMapping() {
   const navigate = useNavigate();
-  const { activeJourney, updateJourney, addToast, appointments } = useApp();
+  const {
+    activeJourney,
+    updateJourney,
+    addToast,
+    appointments,
+    scheduleLaneCCheckBack,
+    laneStaffConfig,
+  } = useApp();
 
   const analysis = useMemo(() => {
     if (activeJourney.analysis) return activeJourney.analysis;
@@ -64,6 +102,25 @@ export function SupportMapping() {
   );
 
   const [addDeptModalOpen, setAddDeptModalOpen] = useState(false);
+  const [forceLaneB, setForceLaneB] = useState(false);
+  const [activeResource, setActiveResource] = useState(null);
+  const [laneCPeerOpen, setLaneCPeerOpen] = useState(false);
+  const [laneCBreathingOpen, setLaneCBreathingOpen] = useState(false);
+  const [laneCWorkbookOpen, setLaneCWorkbookOpen] = useState(false);
+  const [checkBackSaved, setCheckBackSaved] = useState(false);
+
+  const handleOpenLaneCResource = (res) => {
+    const t = String(res?.title || '').toLowerCase();
+    if (t.includes('peer')) {
+      setLaneCPeerOpen(true);
+    } else if (t.includes('breathing') || t.includes('grounding')) {
+      setLaneCBreathingOpen(true);
+    } else if (t.includes('workbook') || t.includes('overwhelm')) {
+      setLaneCWorkbookOpen(true);
+    } else {
+      setActiveResource(res);
+    }
+  };
 
   if (analysis.isUrgent) {
     return (
@@ -80,7 +137,11 @@ export function SupportMapping() {
   );
 
   const isExploringOnly = preferredContact === 'Explore resources first';
-  const effectiveLane = isExploringOnly ? 'C' : primaryDept.laneDefault || analysis.lane;
+  const effectiveLane = forceLaneB
+    ? 'B'
+    : isExploringOnly || analysis.lane === 'C'
+    ? 'C'
+    : primaryDept.laneDefault || analysis.lane || 'B';
 
   const handleSetPrimary = (deptId) => {
     setPrimaryDeptId(deptId);
@@ -161,8 +222,23 @@ export function SupportMapping() {
   };
 
   const handleContinueToPassport = () => {
+    const finalAnalysis =
+      forceLaneB && analysis.lane === 'C'
+        ? {
+            ...analysis,
+            lane: 'B',
+            urgencyLevel: analysis.urgencyLevel === 'Low' ? 'Medium' : analysis.urgencyLevel,
+            laneReason:
+              'Student started in Lane C and requested human assistance (transitioned to Lane B).',
+            recommendedAction: `Coordinator review and human consultation scheduling with ${primaryDept.name}.`,
+          }
+        : {
+            ...analysis,
+            lane: effectiveLane,
+          };
+
     updateJourney({
-      analysis,
+      analysis: finalAnalysis,
       selectedDepartmentId: primaryDeptId,
       additionalDepartmentIds: includeAdditionalIds,
       preferredContact,
@@ -170,6 +246,28 @@ export function SupportMapping() {
     });
     navigate('/app/student/passport');
   };
+
+  const handleMoveToLaneB = () => {
+    setForceLaneB(true);
+    if (preferredContact === 'Explore resources first') {
+      setPreferredContact('Private written request');
+    }
+    addToast({
+      title: 'Switched to Lane B (Human Support)',
+      description: 'You can now review appointment options and submit a Support Passport.',
+      type: 'info',
+    });
+  };
+
+  const laneCResources = [
+    ...(primaryDept.resources || []).map((r) => ({
+      ...r,
+      summary: `Direct ${primaryDept.name} resource (${r.type}) available immediately without waiting in an appointment queue.`,
+    })),
+    ...LANE_C_SHARED_RESOURCES,
+  ].filter(
+    (item, idx, arr) => arr.findIndex((x) => x.title === item.title) === idx
+  );
 
   return (
     <motion.div
@@ -180,26 +278,30 @@ export function SupportMapping() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5 max-w-2xl">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant={analysis.isUncertain ? 'amber' : 'teal'}>
               {analysis.isUncertain
                 ? 'Human Navigator Recommended'
-                : 'Multi-Need Support Mapping'}
+                : 'Stepped-Care Support Mapping'}
             </Badge>
-            <Badge variant="demo">
+            <Badge variant={effectiveLane === 'C' ? 'emerald' : 'navy'}>
               Lane {effectiveLane} •{' '}
-              {effectiveLane === 'C' ? 'Start Now' : 'Needs a Person Soon'}
+              {effectiveLane === 'C' ? 'Start Now (Self-Service)' : 'Needs a Person Soon'}
             </Badge>
+            {analysis.urgencyLevel && (
+              <Badge variant="demo">Urgency: {analysis.urgencyLevel}</Badge>
+            )}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#F1F5F9]">
             {analysis.isUncertain
               ? 'Let’s connect you with a human support navigator.'
+              : effectiveLane === 'C'
+              ? 'You can start right now with immediate resources and peer support.'
               : 'Based on what you’ve shared, here are some support options that may help.'}
           </h1>
           <p className="text-sm text-[#94A3B8]">
-            {analysis.isUncertain
-              ? 'We never force a department when there is limited detail. A Support Navigator can help explore options together.'
-              : 'Review our suggested pathway below. You can change the primary team, add or remove options, and control what each team sees.'}
+            {analysis.laneReason ||
+              'Review our suggested pathway below. You stay in control of what is shared.'}
           </p>
         </div>
 
@@ -372,7 +474,12 @@ export function SupportMapping() {
               <button
                 key={pref.id}
                 type="button"
-                onClick={() => setPreferredContact(pref.id)}
+                onClick={() => {
+                  setPreferredContact(pref.id);
+                  if (pref.id !== 'Explore resources first' && analysis.lane !== 'C') {
+                    setForceLaneB(false);
+                  }
+                }}
                 className={`text-left p-4 rounded-[14px] border-2 transition-all flex flex-col justify-between gap-3 cursor-pointer ${
                   active
                     ? 'border-[#2DD4BF] bg-[#133840]/55 shadow-xs'
@@ -408,39 +515,98 @@ export function SupportMapping() {
         </div>
       </section>
 
-      {/* Lane B Appointment Options OR Lane C Explore Resources */}
-      {isExploringOnly ? (
-        <section className="cc-card p-6 bg-[#133840]/40 border-[#1F5E66] space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <Badge variant="emerald">Lane C • Start Now (No Personal Details Required)</Badge>
-              <h2 className="text-lg font-bold text-[#F1F5F9] mt-1.5">
-                Explore {primaryDept.name} Resources Anonymously
+      {/* Lane C Start Now OR Lane B Appointment Options */}
+      {effectiveLane === 'C' ? (
+        <section className="cc-card p-6 bg-[#133840]/40 border-[#1F5E66] space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <Badge variant="emerald">
+                Lane C • Start Now (Immediate Self-Service &amp; Peer Support)
+              </Badge>
+              <h2 className="text-lg font-bold text-[#F1F5F9] mt-1">
+                Immediate {primaryDept.name} &amp; Campus Resources
               </h2>
               <p className="text-sm text-[#CBD5E1]">
-                No login details or request submission needed to browse these guides. Identification is only requested if you decide to submit a personalised request.
+                Access these resources immediately without entering the formal counselling queue. No personal details are required unless you choose human support.
               </p>
             </div>
-            <Button variant="teal" onClick={() => navigate('/app/student/support')}>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/app/student/support')}>
               <BookOpen className="w-4 h-4" />
-              Browse All Department Guides
+              All 12 Services
             </Button>
           </div>
+
+          {/* Lane C Configured Resource Coordinator (Non-clinical) */}
+          <div className="p-3.5 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="space-y-0.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#34D399]">
+                Lane C Resource &amp; Peer Oversight (Demo)
+              </span>
+              <p className="text-sm font-semibold text-[#F1F5F9]">
+                {laneStaffConfig?.C?.name || 'Ms. Kavya Sharma'} —{' '}
+                <span className="text-[#5EEAD4]">
+                  {laneStaffConfig?.C?.role || 'Student Support & Peer Resource Coordinator'}
+                </span>
+              </p>
+              <p className="text-[#94A3B8]">
+                Oversees workshops, peer resources, and optional 48-hour check-ins. No clinical counselling slot is auto-booked in Lane C.
+              </p>
+            </div>
+            <Badge variant="demo">{laneStaffConfig?.C?.contactNumber || 'Peer & Resource Desk (Demo)'}</Badge>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {primaryDept.resources.map((res) => (
-              <div
+            {laneCResources.slice(0, 4).map((res) => (
+              <button
                 key={res.title}
-                className="p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] flex items-center justify-between"
+                type="button"
+                onClick={() => handleOpenLaneCResource(res)}
+                className="text-left p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] hover:border-[#2DD4BF] transition-colors flex items-center justify-between gap-3 cursor-pointer"
               >
                 <div>
                   <p className="text-sm font-semibold text-[#F1F5F9]">{res.title}</p>
-                  <p className="text-xs text-[#94A3B8]">
+                  <p className="text-xs text-[#94A3B8] mt-0.5">
                     {res.type} • {res.duration}
                   </p>
                 </div>
-                <Badge variant="teal">Open guide</Badge>
-              </div>
+                <Badge variant="teal">Open now</Badge>
+              </button>
             ))}
+          </div>
+
+          {/* 48-hour check-back + Move to Lane B escape hatch */}
+          <div className="pt-4 border-t border-[#1F5E66] flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              {checkBackSaved ? (
+                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[10px] bg-[#10332A] border border-[#1D6B53] text-xs font-semibold text-[#34D399]">
+                  <ShieldCheck className="w-4 h-4" />
+                  Optional 48-hour check-back saved (Demo)
+                </div>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    scheduleLaneCCheckBack({
+                      departmentId: primaryDeptId,
+                      topic: analysis.primaryNeed,
+                    });
+                    setCheckBackSaved(true);
+                  }}
+                >
+                  <Clock className="w-4 h-4 text-[#2DD4BF]" />
+                  Optional: Check back in ~48 hours
+                </Button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs text-[#CBD5E1]">Need human support instead?</span>
+              <Button variant="teal" size="sm" onClick={handleMoveToLaneB}>
+                <UserCheck className="w-4 h-4" />
+                Request Human Assistance (Move to Lane B)
+              </Button>
+            </div>
           </div>
         </section>
       ) : (
@@ -515,27 +681,37 @@ export function SupportMapping() {
         appointmentId={selectedSlotId}
       />
 
-      {/* Sticky Bottom CTA */}
+      {/* Sticky Bottom CTA for Lane B (or optional switch from Lane C) */}
       <div className="cc-card p-5 bg-gradient-to-r from-[#133840] to-[#172940] border-[#1F5E66] text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-[#F1F5F9]">
-            Next: Review &amp; control what is shared with {primaryDept.name}
-            {includeAdditionalIds.length > 0
-              ? ` (+${includeAdditionalIds.length} additional team${
-                  includeAdditionalIds.length > 1 ? 's' : ''
-                })`
-              : ''}
+            {effectiveLane === 'C'
+              ? `Prefer to submit a human support request to ${primaryDept.name}?`
+              : `Next: Review & control what is shared with ${primaryDept.name}${
+                  includeAdditionalIds.length > 0
+                    ? ` (+${includeAdditionalIds.length} additional team${
+                        includeAdditionalIds.length > 1 ? 's' : ''
+                      })`
+                    : ''
+                }`}
           </p>
           <p className="text-xs text-[#CBD5E1] mt-0.5">
-            {isExploringOnly
-              ? 'Identity is only required if you choose to submit a personalised request on the Support Passport.'
+            {effectiveLane === 'C'
+              ? 'You can stay in Lane C self-service, or switch to Lane B and share only what you choose in Your Support Passport.'
               : 'You can toggle every field and edit your summary before sending.'}
           </p>
         </div>
-        <Button variant="teal" size="lg" onClick={handleContinueToPassport}>
-          Open Your Support Passport
-          <ArrowRight className="w-4 h-4" />
-        </Button>
+        {effectiveLane === 'C' ? (
+          <Button variant="secondary" size="lg" onClick={handleMoveToLaneB}>
+            Request Human Support (Lane B)
+            <ArrowRight className="w-4 h-4" />
+          </Button>
+        ) : (
+          <Button variant="teal" size="lg" onClick={handleContinueToPassport}>
+            Open Your Support Passport
+            <ArrowRight className="w-4 h-4" />
+          </Button>
+        )}
       </div>
 
       {/* Add Department Modal */}
@@ -568,6 +744,50 @@ export function SupportMapping() {
           })}
         </div>
       </Modal>
+
+      {/* Lane C Resource Reader Modal */}
+      <Modal
+        isOpen={Boolean(activeResource)}
+        onClose={() => setActiveResource(null)}
+        title={activeResource?.title || 'Self-Service Resource'}
+        subtitle={`${activeResource?.type || 'Guide'} • ${activeResource?.duration || ''}`}
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] text-sm text-[#E2E8F0] leading-relaxed">
+            {activeResource?.summary}
+          </div>
+          <p className="text-[#94A3B8]">
+            This self-service resource is available immediately (Lane C) without joining a waiting list. If you decide you would like to speak with a coordinator, click <strong>Request Human Assistance</strong>.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setActiveResource(null)}>
+              Close
+            </Button>
+            <Button
+              variant="teal"
+              onClick={() => {
+                setActiveResource(null);
+                handleMoveToLaneB();
+              }}
+            >
+              Need Human Support (Lane B)
+            </Button>
+          </div>
+        </div>
+      </Modal>
+      {/* Interactive Lane C Resource Modals */}
+      <PeerSupportModal
+        isOpen={laneCPeerOpen}
+        onClose={() => setLaneCPeerOpen(false)}
+      />
+      <BreathingExerciseModal
+        isOpen={laneCBreathingOpen}
+        onClose={() => setLaneCBreathingOpen(false)}
+      />
+      <OverwhelmWorkbookModal
+        isOpen={laneCWorkbookOpen}
+        onClose={() => setLaneCWorkbookOpen(false)}
+      />
     </motion.div>
   );
 }

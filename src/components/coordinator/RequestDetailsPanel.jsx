@@ -14,11 +14,16 @@ import {
   CalendarClock,
   RefreshCw,
   Star,
+  AlertTriangle,
+  Compass,
+  UserCheck,
+  Sparkles,
 } from 'lucide-react';
 import {
   DEPARTMENTS,
   DEPARTMENT_BY_ID,
   DEPARTMENT_STAFF,
+  LANE_STAFF_CONFIG,
 } from '../../data/departments';
 import { REQUEST_STATUSES } from '../../services/requestService';
 import { CONSULTATION_STATUSES } from '../../services/appointmentService';
@@ -27,11 +32,18 @@ import { Badge, Button, Modal } from '../ui/Primitives';
 import { ScheduleConsultationModal } from './ScheduleConsultationModal';
 import { statusBadgeVariant } from '../student/ConsultationCard';
 
+export function getLaneBadgeMeta(lane) {
+  if (lane === 'A') return { label: 'LANE A – URGENT', variant: 'red' };
+  if (lane === 'C') return { label: 'LANE C – START NOW', variant: 'emerald' };
+  return { label: 'LANE B – PERSON SOON', variant: 'teal' };
+}
+
 export function RequestDetailsPanel({ request, onClose }) {
   const {
     consultations,
     feedbackList,
     coordinatorRole,
+    laneStaffConfig,
     coordinatorAcceptRequest,
     coordinatorAssignStaff,
     coordinatorRequestInfo,
@@ -138,6 +150,31 @@ export function RequestDetailsPanel({ request, onClose }) {
     setDeclineOpen(false);
   };
 
+  const laneMeta = getLaneBadgeMeta(request.lane);
+  const laneDefaultStaff = laneStaffConfig?.[request.lane] || LANE_STAFF_CONFIG[request.lane || 'B'];
+  const effectiveStaffName = request.assignedStaff || laneDefaultStaff?.name;
+  const effectiveStaffRole = request.assignedStaffRole || laneDefaultStaff?.role;
+  const effectiveUrgency =
+    request.urgency ||
+    (request.lane === 'A' ? 'Immediate' : request.lane === 'C' ? 'Low' : 'Medium');
+  const recommendedDeptName =
+    DEPARTMENT_BY_ID[request.recommendedDepartmentId || request.departmentId]?.name ||
+    currentDept?.name;
+  const effectiveRoutingReason =
+    request.laneReason ||
+    (request.lane === 'A'
+      ? 'Fixed safety protocol indicated immediate human intervention.'
+      : request.lane === 'C'
+      ? 'Low-urgency support need matched to self-service and peer resources.'
+      : 'Student concern benefits from coordinator review and a human support pathway.');
+  const effectiveRecommendedAction =
+    request.recommendedAction ||
+    (request.lane === 'A'
+      ? 'Immediate human escalation to Urgent Support Specialist.'
+      : request.lane === 'C'
+      ? 'Self-service resources & optional 48-hour check-in (clinical queue not auto-booked).'
+      : 'Coordinator review and consultation scheduling.');
+
   return (
     <motion.div
       initial={{ opacity: 0, x: 12 }}
@@ -151,6 +188,7 @@ export function RequestDetailsPanel({ request, onClose }) {
             <span className="font-mono text-sm font-bold text-[#F1F5F9]">
               {request.id}
             </span>
+            <Badge variant={laneMeta.variant}>{laneMeta.label}</Badge>
             <Badge
               variant={
                 request.pendingTransfer
@@ -162,17 +200,22 @@ export function RequestDetailsPanel({ request, onClose }) {
             >
               {request.status}
             </Badge>
-            <Badge variant="demo">Lane {request.lane}</Badge>
+            {request.flaggedForHumanReview && (
+              <Badge variant="red">Flagged: Faster Human Review</Badge>
+            )}
           </div>
-          <h3 className="text-lg font-bold text-[#F1F5F9] mt-1">
+          <h3 className="text-lg font-bold text-[#F1F5F9] mt-1.5">
             {request.studentName}
           </h3>
           <p className="text-xs text-[#94A3B8]">
             Dept: <strong className="text-[#E2E8F0]">{currentDept?.name}</strong>
-            {request.assignedStaff && (
+            {effectiveStaffName && (
               <>
                 {' '}• Staff:{' '}
-                <strong className="text-[#5EEAD4]">{request.assignedStaff}</strong>
+                <strong className="text-[#5EEAD4]">
+                  {effectiveStaffName}
+                  {effectiveStaffRole ? ` (${effectiveStaffRole})` : ''}
+                </strong>
               </>
             )}
             {' '}• Contact: <strong className="text-[#E2E8F0]">{request.preferredContact}</strong>
@@ -191,6 +234,72 @@ export function RequestDetailsPanel({ request, onClose }) {
         )}
       </div>
 
+      {/* PART 1: STUDENT TRIAGE & ROUTING SUMMARY */}
+      <div className="rounded-[14px] bg-[#0E1A2B] border border-[#2C4666] p-4 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#243B55] pb-2">
+          <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#5EEAD4]">
+            <Compass className="w-4 h-4" />
+            Student Triage &amp; Routing Summary
+          </span>
+          <Badge variant={effectiveUrgency === 'Immediate' || effectiveUrgency === 'High' ? 'red' : effectiveUrgency === 'Low' ? 'emerald' : 'amber'}>
+            Urgency: {effectiveUrgency}
+          </Badge>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <span className="text-[#94A3B8] block">Assigned Lane</span>
+            <strong className="text-[#F1F5F9]">{laneMeta.label}</strong>
+          </div>
+          <div>
+            <span className="text-[#94A3B8] block">Recommended Department</span>
+            <strong className="text-[#F1F5F9]">{recommendedDeptName}</strong>
+          </div>
+          <div>
+            <span className="text-[#94A3B8] block">Primary Concern</span>
+            <strong className="text-[#F1F5F9]">{request.primaryNeed}</strong>
+          </div>
+          <div>
+            <span className="text-[#94A3B8] block">Additional Concerns</span>
+            <strong className="text-[#CBD5E1]">
+              {request.additionalNeeds?.length > 0
+                ? request.additionalNeeds.join(' • ')
+                : 'None noted'}
+            </strong>
+          </div>
+          <div className="sm:col-span-2 pt-1.5 border-t border-[#243B55] flex items-start gap-2">
+            <UserCheck className="w-4 h-4 text-[#2DD4BF] shrink-0 mt-0.5" />
+            <div>
+              <span className="text-[#94A3B8] block">Responsible Assigned Staff (Demo Mapping)</span>
+              <strong className="text-[#5EEAD4]">
+                {effectiveStaffName}
+              </strong>{' '}
+              <span className="text-[#CBD5E1]">— {effectiveStaffRole}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-[#243B55]">
+          <div>
+            <span className="text-[#94A3B8] block font-semibold">Routing Reason</span>
+            <p className="text-[#E2E8F0] mt-0.5 leading-relaxed">{effectiveRoutingReason}</p>
+          </div>
+          <div>
+            <span className="text-[#94A3B8] block font-semibold">Recommended Next Action</span>
+            <p className="text-[#5EEAD4] font-medium mt-0.5">{effectiveRecommendedAction}</p>
+          </div>
+        </div>
+
+        {request.lane === 'C' && (
+          <div className="p-2.5 rounded-[9px] bg-[#10332A]/60 border border-[#1D6B53] text-[11px] text-[#CBD5E1] flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
+            <span>
+              Lane C Start Now pathway: self-service &amp; peer check-in tracking only — no clinical counselling appointment is auto-created unless requested.
+            </span>
+          </div>
+        )}
+      </div>
+
       {/* Consented Summary Box */}
       <div className="rounded-[14px] bg-[#133840]/45 border border-[#1F5E66] p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -203,21 +312,19 @@ export function RequestDetailsPanel({ request, onClose }) {
           </span>
         </div>
 
-        <div className="text-xs space-y-1 text-[#CBD5E1]">
-          <p>
-            <strong className="text-[#F1F5F9]">Primary Concern:</strong> {request.primaryNeed}
-          </p>
-          {request.additionalNeeds?.length > 0 && (
-            <p>
-              <strong className="text-[#F1F5F9]">Additional Context:</strong>{' '}
-              {request.additionalNeeds.join(' • ')}
-            </p>
-          )}
-        </div>
-
         <p className="text-sm text-[#F1F5F9] bg-[#0E1A2B] p-3 rounded-[10px] border border-[#243B55] leading-relaxed">
           {request.consentedSummary}
         </p>
+
+        {request.aiSummary && request.aiSummary !== request.consentedSummary && (
+          <div className="p-2.5 rounded-[9px] bg-[#0E1A2B]/80 border border-[#243B55] text-xs space-y-1">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#94A3B8]">
+              <Sparkles className="w-3 h-3 text-[#2DD4BF]" />
+              AI Handoff Summary (Assistive only — rules determine lane)
+            </span>
+            <p className="text-[#CBD5E1]">{request.aiSummary}</p>
+          </div>
+        )}
       </div>
 
       {/* Primary Coordinator Actions (All 5 Actions) */}

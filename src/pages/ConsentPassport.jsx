@@ -98,6 +98,7 @@ export function ConsentPassport() {
     const res = submitPassportAndCreateRequest({
       approvedFields: approvedFieldsList,
       summary: summaryText.trim(),
+      aiSummary: initialSummary,
       receivingDepartmentId: receivingDeptId,
       additionalDepartmentIds: activeJourney.additionalDepartmentIds || [],
       preferredContact,

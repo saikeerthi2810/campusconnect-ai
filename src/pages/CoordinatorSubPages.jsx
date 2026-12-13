@@ -484,7 +484,17 @@ export function AnalyticsPage() {
 }
 
 export function SettingsPage() {
-  const { resetAllDemoData, coordinatorRole, setCoordinatorRole } = useApp();
+  const {
+    resetAllDemoData,
+    coordinatorRole,
+    setCoordinatorRole,
+    laneStaffConfig,
+    updateLaneStaffConfig,
+    resetLaneStaffConfig,
+  } = useApp();
+
+  const canModifyStaff =
+    coordinatorRole === 'Case Coordinator' || coordinatorRole === 'Department Lead';
 
   return (
     <motion.div
@@ -500,7 +510,7 @@ export function SettingsPage() {
           <Badge variant="demo">SIMULATED CONFIG</Badge>
         </div>
         <p className="text-sm text-[#94A3B8]">
-          Inspect role-based view boundaries, rules-first AI configuration, and reset demo data.
+          Inspect role-based view boundaries, configure lane staff mappings, review rules-first AI configuration, and reset demo data.
         </p>
       </div>
 
@@ -526,8 +536,84 @@ export function SettingsPage() {
           ))}
         </div>
         <p className="text-xs text-[#94A3B8]">
-          Active simulated scope: <strong className="text-[#F1F5F9]">{coordinatorRole}</strong> — sees only fields approved in Support Passports, and restricts sensitive post-consultation feedback comments to Case Coordinators and Department Leads.
+          Active simulated scope: <strong className="text-[#F1F5F9]">{coordinatorRole}</strong> — sees only fields approved in Support Passports, restricts sensitive post-consultation feedback comments, and {canModifyStaff ? 'can edit default lane-to-staff mappings below.' : 'views lane staff mappings in read-only audit mode.'}
         </p>
+      </div>
+
+      {/* PART 2: Configurable Lane-Specific Staff Assignment Mapping */}
+      <div className="cc-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#F1F5F9]">
+            <Users className="w-4 h-4 text-[#2DD4BF]" />
+            Configurable Lane-to-Staff Mapping (Demo Defaults)
+          </div>
+          {canModifyStaff && (
+            <Button variant="ghost" size="sm" onClick={resetLaneStaffConfig}>
+              <RotateCcw className="w-3.5 h-3.5" /> Restore Defaults
+            </Button>
+          )}
+        </div>
+
+        <p className="text-xs text-[#94A3B8] leading-relaxed">
+          Fictional demonstration assignments mapped per Stepped-Care Lane. Lane A demo specialists represent prototype configuration only—not 24/7 live emergency responders. Institutional emergency contacts remain configurable.
+        </p>
+
+        <div className="space-y-3">
+          {['A', 'B', 'C'].map((laneKey) => {
+            const cfg = laneStaffConfig?.[laneKey];
+            if (!cfg) return null;
+            return (
+              <div
+                key={laneKey}
+                className="p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] space-y-2.5 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge
+                    variant={
+                      laneKey === 'A' ? 'red' : laneKey === 'C' ? 'emerald' : 'teal'
+                    }
+                  >
+                    {cfg.laneTitle}
+                  </Badge>
+                  <span className="text-[#94A3B8]">{cfg.contactNumber}</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] text-[#94A3B8] block mb-1">
+                      Assigned Staff Name
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!canModifyStaff}
+                      value={cfg.name}
+                      onChange={(e) =>
+                        updateLaneStaffConfig(laneKey, { name: e.target.value })
+                      }
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#2C4666] bg-[#122033] text-xs text-[#F1F5F9] disabled:opacity-60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#94A3B8] block mb-1">
+                      Designation / Role
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!canModifyStaff}
+                      value={cfg.role}
+                      onChange={(e) =>
+                        updateLaneStaffConfig(laneKey, { role: e.target.value })
+                      }
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#2C4666] bg-[#122033] text-xs text-[#F1F5F9] disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[#94A3B8]">{cfg.responsibility}</p>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="cc-card p-6 space-y-3">

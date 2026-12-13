@@ -28,15 +28,28 @@ function getStepIndex(status) {
 
 export function MyRequests() {
   const {
+    student,
     studentRequests,
     consultations,
     feedbackList,
+    peerRegistrations,
+    cancelPeerSession,
+    checkBacks,
+    cancelCheckBack,
+    workbookData,
     studentApproveTransfer,
     studentDeclineTransfer,
     studentReplyMoreInfo,
   } = useApp();
 
   const [replyDrafts, setReplyDrafts] = useState({});
+
+  const myPeerRegs = peerRegistrations.filter(
+    (r) => r.studentId === student.id && r.status === 'Registered'
+  );
+  const myCheckBacks = checkBacks.filter(
+    (c) => c.studentId === student.id && c.status === 'Scheduled'
+  );
 
   const pendingFeedbackConsultations = consultations.filter(
     (c) =>
@@ -45,7 +58,7 @@ export function MyRequests() {
       !feedbackList.some((f) => f.appointmentId === c.appointmentId)
   );
 
-  if (studentRequests.length === 0) {
+  if (studentRequests.length === 0 && myPeerRegs.length === 0 && myCheckBacks.length === 0) {
     return (
       <EmptyState
         icon={MessageSquare}
@@ -83,6 +96,78 @@ export function MyRequests() {
         </Link>
       </div>
 
+      {/* My Support Activities: Peer Registrations, 48h Check-Ins, Saved Workbook */}
+      {(myPeerRegs.length > 0 || myCheckBacks.length > 0 || workbookData?.updatedAt) && (
+        <div className="cc-card p-5 space-y-3 border border-[#1F5E66]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[#5EEAD4] uppercase tracking-wider">
+              My Support Activities (Saved Locally)
+            </h2>
+            <Badge variant="demo">Lane C &amp; While-You-Wait</Badge>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            {myPeerRegs.map((reg) => (
+              <div
+                key={reg.id}
+                className="p-3 rounded-[11px] bg-[#0E1A2B] border border-[#243B55] flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <Badge variant="emerald">Peer Session Registered</Badge>
+                  <p className="font-semibold text-[#F1F5F9] mt-1.5">{reg.title}</p>
+                  <p className="text-[#94A3B8]">
+                    {reg.date} • {reg.timing}
+                  </p>
+                  <p className="text-[#CBD5E1] mt-0.5">{reg.mode}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => cancelPeerSession(reg.id)}
+                  className="text-left text-[11px] text-[#F87171] hover:underline cursor-pointer"
+                >
+                  Cancel registration
+                </button>
+              </div>
+            ))}
+
+            {myCheckBacks.map((chk) => (
+              <div
+                key={chk.id}
+                className="p-3 rounded-[11px] bg-[#0E1A2B] border border-[#243B55] flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <Badge variant="teal">48-Hour Check-In Scheduled</Badge>
+                  <p className="font-semibold text-[#F1F5F9] mt-1.5">{chk.topic}</p>
+                  <p className="text-[#94A3B8]">
+                    Due: {new Date(chk.checkBackAt).toLocaleString()}
+                  </p>
+                  <p className="text-[#CBD5E1] mt-0.5">{chk.reminderPreference}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => cancelCheckBack(chk.id)}
+                  className="text-left text-[11px] text-[#F87171] hover:underline cursor-pointer"
+                >
+                  Cancel check-in
+                </button>
+              </div>
+            ))}
+
+            {workbookData?.updatedAt && (
+              <div className="p-3 rounded-[11px] bg-[#0E1A2B] border border-[#243B55] space-y-1">
+                <Badge variant="navy">Overwhelm Workbook Saved</Badge>
+                <p className="font-semibold text-[#F1F5F9] mt-1.5">
+                  Next Action: {workbookData.nextAction || 'Saved task plan'}
+                </p>
+                <p className="text-[#94A3B8]">
+                  Updated {new Date(workbookData.updatedAt).toLocaleString()}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {pendingFeedbackConsultations.length > 0 && (
         <div className="rounded-[14px] bg-[#10332A] border border-[#1D6B53] p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#CBD5E1]">
@@ -106,6 +191,11 @@ export function MyRequests() {
           const activeStep = getStepIndex(req.status);
           const consultation =
             consultations.find((c) => c.requestId === req.id) || null;
+          const canShowStaff = consultation
+            ? ['Confirmed', 'In Progress', 'Completed', 'Student Did Not Attend'].includes(
+                consultation.status
+              )
+            : req.status === 'Referral accepted' || req.status === 'Support received';
 
           return (
             <motion.div
@@ -139,12 +229,17 @@ export function MyRequests() {
                   <p className="text-xs text-[#94A3B8]">
                     Submitted {new Date(req.createdAt).toLocaleString()} • Preferred contact:{' '}
                     <strong className="text-[#E2E8F0]">{req.preferredContact}</strong>
-                    {req.assignedStaff && (
+                    {req.assignedStaff && canShowStaff ? (
                       <>
                         {' '}• Staff:{' '}
                         <strong className="text-[#5EEAD4]">{req.assignedStaff}</strong>
                       </>
-                    )}
+                    ) : consultation ? (
+                      <>
+                        {' '}• Staff:{' '}
+                        <strong className="text-[#94A3B8]">Awaiting confirmation</strong>
+                      </>
+                    ) : null}
                   </p>
                 </div>
               </div>
@@ -325,6 +420,7 @@ export function MyRequests() {
                 <WhileYouWaitCard
                   departmentId={req.departmentId}
                   appointmentId={req.appointmentId}
+                  linkedRequestId={req.id}
                 />
               )}
             </motion.div>

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { DEPARTMENT_BY_ID } from '../data/departments';
+import { DEPARTMENT_BY_ID, LANE_STAFF_CONFIG } from '../data/departments';
 import { DEFAULT_STUDENT } from '../data/demoStudents';
 import {
   acceptSupportRequest,
@@ -7,6 +7,7 @@ import {
   assignSupportStaff,
   createSupportRequest,
   declineTransferForHumanSupport,
+  flagRequestForHumanReview,
   getAllRequests,
   proposeDepartmentTransfer,
   requestMoreInfoFromStudent,
@@ -38,11 +39,31 @@ import {
   submitConsultationFeedback,
   updateConsultationStatus,
 } from '../services/appointmentService';
+import {
+  checkFixedSafetyRules,
+  getRecommendedActionForLane,
+} from '../services/routingService';
 
 const ROLE_KEY = 'cc_role_v1';
 const STUDENT_KEY = 'cc_student_profile_v1';
 const JOURNEY_KEY = 'cc_active_journey_v1';
 const NOTIFICATIONS_KEY = 'cc_notifications_v1';
+const ESCALATIONS_KEY = 'cc_urgent_escalations_v1';
+const CHECKBACKS_KEY = 'cc_checkbacks_v1';
+const LANE_STAFF_KEY = 'cc_lane_staff_v1';
+const PEER_REG_KEY = 'cc_peer_reg_v1';
+const WORKBOOK_KEY = 'cc_workbook_v1';
+
+const EMPTY_WORKBOOK = {
+  overwhelmedBy: '',
+  tasks: [
+    { id: 't-1', text: '', priority: 'High', done: false },
+    { id: 't-2', text: '', priority: 'Medium', done: false },
+  ],
+  breakdownSteps: '',
+  nextAction: '',
+  updatedAt: null,
+};
 
 const INITIAL_NOTIFICATIONS = [
   {
@@ -110,6 +131,49 @@ export function AppProvider({ children }) {
   const [feedbackList, setFeedbackList] = useState(() => getAllFeedback());
   const [waitlistEntries, setWaitlistEntries] = useState(() => getWaitlistEntries());
   const [coordinatorRole, setCoordinatorRole] = useState('Case Coordinator');
+  const [laneStaffConfig, setLaneStaffConfig] = useState(() => {
+    try {
+      const raw = localStorage.getItem(LANE_STAFF_KEY);
+      return raw ? { ...LANE_STAFF_CONFIG, ...JSON.parse(raw) } : LANE_STAFF_CONFIG;
+    } catch {
+      return LANE_STAFF_CONFIG;
+    }
+  });
+  const [urgentEscalations, setUrgentEscalations] = useState(() => {
+    try {
+      const raw = localStorage.getItem(ESCALATIONS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [checkBacks, setCheckBacks] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CHECKBACKS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [peerRegistrations, setPeerRegistrations] = useState(() => {
+    try {
+      const raw = localStorage.getItem(PEER_REG_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [workbookData, setWorkbookData] = useState(() => {
+    try {
+      const raw = localStorage.getItem(WORKBOOK_KEY);
+      return raw ? { ...EMPTY_WORKBOOK, ...JSON.parse(raw) } : EMPTY_WORKBOOK;
+    } catch {
+      return EMPTY_WORKBOOK;
+    }
+  });
 
   const [notifications, setNotifications] = useState(() => {
     try {
@@ -284,6 +348,7 @@ export function AppProvider({ children }) {
     ({
       approvedFields,
       summary,
+      aiSummary = '',
       receivingDepartmentId,
       additionalDepartmentIds = [],
       preferredContact,
@@ -293,6 +358,16 @@ export function AppProvider({ children }) {
         activeJourney.analysis?.primaryNeed || 'Student support request';
       const additionalNeeds = activeJourney.analysis?.additionalNeeds || [];
       const lane = activeJourney.analysis?.lane || 'B';
+      const urgency =
+        activeJourney.analysis?.urgencyLevel ||
+        (lane === 'A' ? 'Immediate' : lane === 'C' ? 'Low' : 'Medium');
+      const laneReason = activeJourney.analysis?.laneReason || '';
+      const deptName =
+        DEPARTMENT_BY_ID[receivingDepartmentId]?.name || receivingDepartmentId;
+      const recommendedAction =
+        activeJourney.analysis?.recommendedAction ||
+        getRecommendedActionForLane(lane, deptName);
+      const laneStaff = laneStaffConfig[lane] || laneStaffConfig.B;
 
       const createdPrimary = createSupportRequest({
         studentId: student.id,
@@ -300,8 +375,17 @@ export function AppProvider({ children }) {
         primaryNeed,
         additionalNeeds,
         departmentId: receivingDepartmentId,
+        recommendedDepartmentId:
+          activeJourney.analysis?.recommendations?.[0]?.departmentId ||
+          receivingDepartmentId,
         lane,
-        priority: lane === 'A' ? 'Urgent' : 'Medium-High',
+        urgency,
+        priority: lane === 'A' ? 'Urgent' : urgency === 'High' ? 'High' : 'Medium-High',
+        laneReason,
+        recommendedAction,
+        aiSummary: aiSummary || summary,
+        assignedStaff: laneStaff?.name || null,
+        assignedStaffRole: laneStaff?.role || null,
         preferredContact,
         consentedSummary: summary,
         consentedFields: approvedFields,
@@ -316,7 +400,7 @@ export function AppProvider({ children }) {
             requestId: createdPrimary.id,
             studentId: student.id,
             departmentId: receivingDepartmentId,
-            assignedStaff: slot.assignedStaff || 'Assigned Intake Staff',
+            assignedStaff: laneStaff?.name || slot.assignedStaff || 'Assigned Intake Staff',
             consultationType: slot.format?.includes('In-person') ? 'In-person' : 'Online',
             date: slot.date,
             time: slot.time24 || '10:00',
@@ -348,14 +432,23 @@ export function AppProvider({ children }) {
       const extraCreated = [];
       for (const extraDeptId of additionalDepartmentIds) {
         if (extraDeptId === receivingDepartmentId) continue;
+        const extraDeptName = DEPARTMENT_BY_ID[extraDeptId]?.name || extraDeptId;
+        const extraStaff = laneStaffConfig.B;
         const extraReq = createSupportRequest({
           studentId: student.id,
           studentName: student.name,
           primaryNeed: `Additional support (${primaryNeed})`,
           additionalNeeds: [],
           departmentId: extraDeptId,
+          recommendedDepartmentId: extraDeptId,
           lane: 'B',
+          urgency: 'Medium',
           priority: 'Medium',
+          laneReason: `Additional secondary need detected alongside primary concern (${primaryNeed}).`,
+          recommendedAction: getRecommendedActionForLane('B', extraDeptName),
+          aiSummary: aiSummary || summary,
+          assignedStaff: extraStaff?.name || null,
+          assignedStaffRole: extraStaff?.role || null,
           preferredContact,
           consentedSummary: summary,
           consentedFields: approvedFields,
@@ -371,17 +464,15 @@ export function AppProvider({ children }) {
 
       pushNotification({
         audience: 'coordinator',
-        title: 'New consultation request',
-        message: `${student.name} submitted ${createdPrimary.id} to ${
-          DEPARTMENT_BY_ID[receivingDepartmentId]?.name || receivingDepartmentId
-        }.`,
+        title: `New Lane ${lane} consultation request`,
+        message: `${student.name} submitted ${createdPrimary.id} (${lane === 'A' ? 'URGENT' : lane === 'C' ? 'Start Now' : 'Person Soon'}) to ${deptName}.`,
         requestId: createdPrimary.id,
       });
 
       refreshState();
       return { primaryRequest: createdPrimary, additionalRequests: extraCreated };
     },
-    [activeJourney.analysis, pushNotification, refreshState, student.id, student.name]
+    [activeJourney.analysis, laneStaffConfig, pushNotification, refreshState, student.id, student.name]
   );
 
   const coordinatorAcceptRequest = useCallback(
@@ -407,7 +498,15 @@ export function AppProvider({ children }) {
 
   const coordinatorAssignStaff = useCallback(
     (requestId, { departmentId, assignedStaff }) => {
-      const updated = assignSupportStaff(requestId, { departmentId, assignedStaff });
+      const assignedStaffRole =
+        DEPARTMENT_BY_ID[departmentId]?.name
+          ? `${DEPARTMENT_BY_ID[departmentId].shortName} Specialist`
+          : 'Support Coordinator';
+      const updated = assignSupportStaff(requestId, {
+        departmentId,
+        assignedStaff,
+        assignedStaffRole,
+      });
       refreshState();
       addToast({
         title: 'Support staff assigned',
@@ -770,6 +869,400 @@ export function AppProvider({ children }) {
     [addToast, refreshState]
   );
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(ESCALATIONS_KEY, JSON.stringify(urgentEscalations));
+    } catch {
+      // ignore
+    }
+  }, [urgentEscalations]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHECKBACKS_KEY, JSON.stringify(checkBacks));
+    } catch {
+      // ignore
+    }
+  }, [checkBacks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANE_STAFF_KEY, JSON.stringify(laneStaffConfig));
+    } catch {
+      // ignore
+    }
+  }, [laneStaffConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PEER_REG_KEY, JSON.stringify(peerRegistrations));
+    } catch {
+      // ignore
+    }
+  }, [peerRegistrations]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WORKBOOK_KEY, JSON.stringify(workbookData));
+    } catch {
+      // ignore
+    }
+  }, [workbookData]);
+
+  const updateLaneStaffConfig = useCallback(
+    (laneKey, updates) => {
+      setLaneStaffConfig((prev) => ({
+        ...prev,
+        [laneKey]: { ...prev[laneKey], ...updates },
+      }));
+      addToast({
+        title: `Lane ${laneKey} staff mapping updated`,
+        description: `Configured default responder: ${updates.name || ''}.`,
+        type: 'info',
+      });
+    },
+    [addToast]
+  );
+
+  const resetLaneStaffConfig = useCallback(() => {
+    setLaneStaffConfig(LANE_STAFF_CONFIG);
+    addToast({
+      title: 'Lane staff mapping restored',
+      description: 'Restored default demo assignments (Dr. Meera Iyer, Dr. Arjun Reddy, Ms. Kavya Sharma).',
+      type: 'info',
+    });
+  }, [addToast]);
+
+  const createUrgentEscalation = useCallback(
+    ({ safetyLabel, matchedRule, isAmbiguous = false, note = '' }) => {
+      const id = `ESC-2026-${Math.floor(100 + Math.random() * 899)}`;
+      const laneAStaff = laneStaffConfig.A || LANE_STAFF_CONFIG.A;
+      const entry = {
+        id,
+        studentId: student.id,
+        studentName: student.name,
+        lane: 'A',
+        urgency: 'Immediate',
+        departmentId: laneAStaff.departmentId || 'protection',
+        assignedStaff: laneAStaff.name,
+        assignedStaffRole: laneAStaff.role,
+        safetyLabel: safetyLabel || 'Immediate human safety escalation',
+        matchedRule: matchedRule || 'SAFETY_GATE',
+        isAmbiguous,
+        note,
+        status: 'Urgent Escalation Logged (Awaiting Human Acknowledgement)',
+        acknowledged: false,
+        createdAt: new Date().toISOString(),
+      };
+      setUrgentEscalations((prev) => [entry, ...prev]);
+      pushNotification({
+        audience: 'coordinator',
+        title: 'URGENT LANE A ESCALATION',
+        message: `${student.name} requires immediate human support (${entry.safetyLabel}). Routed to ${laneAStaff.name} — outside normal counselling queue.`,
+      });
+      return entry;
+    },
+    [laneStaffConfig.A, pushNotification, student.id, student.name]
+  );
+
+  const resolveUrgentEscalation = useCallback(
+    (escalationId) => {
+      setUrgentEscalations((prev) =>
+        prev.map((e) =>
+          e.id === escalationId
+            ? {
+                ...e,
+                acknowledged: true,
+                status: 'Acknowledged by Human Coordinator (Demo)',
+                resolvedAt: new Date().toISOString(),
+              }
+            : e
+        )
+      );
+      addToast({
+        title: 'Urgent escalation acknowledged',
+        description: `${escalationId} marked as acknowledged in demo console.`,
+      });
+    },
+    [addToast]
+  );
+
+  const registerPeerSession = useCallback(
+    (session) => {
+      const exists = peerRegistrations.some(
+        (r) => r.studentId === student.id && r.sessionId === session.id && r.status === 'Registered'
+      );
+      if (exists) {
+        addToast({
+          title: 'Already registered',
+          description: `You are already registered for ${session.title}.`,
+          type: 'warning',
+        });
+        return { ok: false, duplicate: true };
+      }
+      const entry = {
+        id: `P-REG-${Date.now()}`,
+        studentId: student.id,
+        sessionId: session.id,
+        title: session.title,
+        date: session.date,
+        timing: session.timing,
+        mode: session.mode,
+        facilitator: session.facilitator,
+        status: 'Registered',
+        createdAt: new Date().toISOString(),
+      };
+      setPeerRegistrations((prev) => [entry, ...prev]);
+      pushNotification({
+        audience: 'student',
+        title: 'Peer Support session registered',
+        message: `Registered for ${session.title} (${session.date} • ${session.timing}). Not a clinical counselling substitute.`,
+      });
+      addToast({
+        title: 'Peer support registration saved',
+        description: `${session.title} added to My Support Activities.`,
+      });
+      return { ok: true, entry };
+    },
+    [addToast, peerRegistrations, pushNotification, student.id]
+  );
+
+  const cancelPeerSession = useCallback(
+    (registrationId) => {
+      setPeerRegistrations((prev) => prev.filter((r) => r.id !== registrationId));
+      addToast({
+        title: 'Peer session cancelled',
+        description: 'Your peer support registration has been removed.',
+        type: 'info',
+      });
+    },
+    [addToast]
+  );
+
+  const saveWorkbook = useCallback(
+    (nextData) => {
+      const updated = { ...nextData, updatedAt: new Date().toISOString() };
+      setWorkbookData(updated);
+      addToast({
+        title: 'Workbook progress saved locally',
+        description: 'Your tasks and next action step are saved in this browser.',
+      });
+      return updated;
+    },
+    [addToast]
+  );
+
+  const resetWorkbook = useCallback(() => {
+    setWorkbookData(EMPTY_WORKBOOK);
+    addToast({
+      title: 'Workbook cleared',
+      description: 'Started a fresh Academic & Life Overwhelm worksheet.',
+      type: 'info',
+    });
+  }, [addToast]);
+
+  const scheduleLaneCCheckBack = useCallback(
+    ({
+      departmentId = 'peer',
+      topic = 'Self-service check-in',
+      reminderPreference = 'In-app portal reminder (Demo)',
+      linkedRequestId = null,
+    }) => {
+      const due = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+      const entry = {
+        id: `CHK-${Date.now()}`,
+        studentId: student.id,
+        departmentId,
+        topic,
+        reminderPreference,
+        linkedRequestId,
+        status: 'Scheduled',
+        checkBackAt: due,
+        createdAt: new Date().toISOString(),
+        completion: null,
+      };
+      setCheckBacks((prev) => [entry, ...prev]);
+      pushNotification({
+        audience: 'student',
+        title: '48-hour check-in scheduled (Demo)',
+        message: `Local in-app follow-up scheduled for ${new Date(due).toLocaleDateString()} via ${reminderPreference}.`,
+      });
+      addToast({
+        title: '48-hour check-in saved (Demo)',
+        description: 'This is a simulated in-app reminder; no external email/SMS is sent.',
+        type: 'info',
+      });
+      return entry;
+    },
+    [addToast, pushNotification, student.id]
+  );
+
+  const cancelCheckBack = useCallback(
+    (checkBackId) => {
+      setCheckBacks((prev) => prev.filter((c) => c.id !== checkBackId));
+      addToast({
+        title: 'Check-in cancelled',
+        description: 'Your scheduled 48-hour check-in was removed.',
+        type: 'info',
+      });
+    },
+    [addToast]
+  );
+
+  const completeCheckBack = useCallback(
+    (checkBackId, { improving, stillNeedsSupport, wantsHumanSupport, notes = '' }) => {
+      const safety = checkFixedSafetyRules(notes);
+      setCheckBacks((prev) =>
+        prev.map((c) =>
+          c.id === checkBackId
+            ? {
+                ...c,
+                status: 'Completed',
+                completedAt: new Date().toISOString(),
+                completion: { improving, stillNeedsSupport, wantsHumanSupport, notes },
+              }
+            : c
+        )
+      );
+
+      if (safety.isUrgent) {
+        const escalation = createUrgentEscalation({
+          safetyLabel: safety.label,
+          matchedRule: safety.matchedRule,
+          isAmbiguous: safety.isAmbiguous,
+          note: `Triggered during 48-hour check-in: ${notes}`,
+        });
+        return { laneOverride: 'A', safety, escalation };
+      }
+
+      if (wantsHumanSupport === 'Yes') {
+        const laneBStaff = laneStaffConfig.B || LANE_STAFF_CONFIG.B;
+        const createdReq = createSupportRequest({
+          studentId: student.id,
+          studentName: student.name,
+          primaryNeed: 'Follow-up after 48-hour self-service check-in',
+          additionalNeeds: improving === 'No' ? ['Situation has not improved'] : [],
+          departmentId: 'counselling',
+          recommendedDepartmentId: 'counselling',
+          lane: 'B',
+          urgency: improving === 'No' ? 'High' : 'Medium',
+          priority: improving === 'No' ? 'High' : 'Medium-High',
+          laneReason:
+            'Student completed a 48-hour Lane C check-in and requested human support (transitioned to Lane B).',
+          recommendedAction: getRecommendedActionForLane('B', 'Student Counselling'),
+          assignedStaff: laneBStaff.name,
+          assignedStaffRole: laneBStaff.role,
+          consentedSummary:
+            notes.trim() ||
+            `Student requested human follow-up during 48-hour check-in (Improving: ${improving}, Needs support: ${stillNeedsSupport}).`,
+          flaggedForHumanReview: true,
+        });
+        pushNotification({
+          audience: 'coordinator',
+          title: 'Lane C check-in requested human support',
+          message: `${student.name} transitioned from 48-hour check-in to Lane B (${createdReq.id}).`,
+          requestId: createdReq.id,
+        });
+        refreshState();
+        addToast({
+          title: 'Moved to Lane B human support',
+          description: `Created ${createdReq.id} for coordinator review.`,
+        });
+        return { laneOverride: 'B', request: createdReq };
+      }
+
+      addToast({
+        title: 'Check-in completed',
+        description: 'Thank you for updating your progress. Support remains available anytime.',
+      });
+      return { laneOverride: null };
+    },
+    [addToast, createUrgentEscalation, laneStaffConfig.B, pushNotification, refreshState, student.id, student.name]
+  );
+
+  const submitNeedHelpSooner = useCallback(
+    ({
+      linkedRequestId = null,
+      departmentId = 'welfare',
+      situationWorse = 'Yes',
+      speakSooner = 'Yes',
+      supportType = 'Emotional wellbeing',
+      message = '',
+    }) => {
+      const combinedText = `${supportType} ${speakSooner} ${message}`;
+      const safety = checkFixedSafetyRules(combinedText);
+      const explicitSafetyChoice =
+        supportType === 'Immediate safety concern' ||
+        speakSooner === 'Urgent — need immediate safety help';
+
+      if (safety.isUrgent || explicitSafetyChoice) {
+        const escalation = createUrgentEscalation({
+          safetyLabel: safety.label || 'Student indicated urgent safety concern in Need Help Sooner form',
+          matchedRule: safety.matchedRule || 'IMMEDIATE_SAFETY_SELECTION',
+          isAmbiguous: Boolean(safety.isAmbiguous),
+          note: message.trim() || 'Student reported urgent safety escalation from Need Help Sooner.',
+        });
+        return { laneOverride: 'A', safety, escalation };
+      }
+
+      const laneBStaff = laneStaffConfig.B || LANE_STAFF_CONFIG.B;
+      const targetDept = departmentId || 'welfare';
+      const targetDeptName = DEPARTMENT_BY_ID[targetDept]?.name || targetDept;
+      const reviewNote = `Need Help Sooner submitted (${supportType}; situation more difficult: ${situationWorse}; speak sooner: ${speakSooner}).${
+        message.trim() ? ` Student note: "${message.trim()}"` : ''
+      }`;
+
+      let targetReq = null;
+      if (linkedRequestId) {
+        targetReq = flagRequestForHumanReview(linkedRequestId, {
+          lane: 'B',
+          urgency: 'High',
+          laneReason:
+            'Safety rules checked (no immediate crisis trigger). Flagged for priority human review because student requested faster assistance.',
+          recommendedAction: `Human coordinator review and faster follow-up with ${targetDeptName}.`,
+          assignedStaff: laneBStaff.name,
+          assignedStaffRole: laneBStaff.role,
+          note: reviewNote,
+          moveToDepartmentId: targetDept === 'peer' ? 'welfare' : targetDept,
+        });
+      } else {
+        targetReq = createSupportRequest({
+          studentId: student.id,
+          studentName: student.name,
+          primaryNeed: `Faster human support requested (${supportType})`,
+          additionalNeeds: situationWorse === 'Yes' ? ['Escalated from Support While You Wait'] : [],
+          departmentId: targetDept === 'peer' ? 'welfare' : targetDept,
+          recommendedDepartmentId: targetDept === 'peer' ? 'welfare' : targetDept,
+          lane: 'B',
+          urgency: 'High',
+          priority: 'High',
+          laneReason:
+            'Student moved from Support While You Wait / Lane C to Lane B requesting timely human assistance (safety check passed).',
+          recommendedAction: `Priority coordinator review with ${targetDeptName}.`,
+          assignedStaff: laneBStaff.name,
+          assignedStaffRole: laneBStaff.role,
+          preferredContact: speakSooner === 'Prefer written update first' ? 'Private written request' : 'Speak with someone',
+          consentedSummary: reviewNote,
+          flaggedForHumanReview: true,
+        });
+      }
+
+      pushNotification({
+        audience: 'coordinator',
+        title: 'Student needs help sooner',
+        message: `${student.name} flagged ${targetReq?.id || ''} for faster human review (${supportType}).`,
+        requestId: targetReq?.id || null,
+      });
+      refreshState();
+      addToast({
+        title: 'Flagged for human coordinator review',
+        description: `Safety rules checked; ${targetReq?.id || 'your request'} is highlighted for human follow-up.`,
+      });
+      return { laneOverride: 'B', request: targetReq };
+    },
+    [addToast, createUrgentEscalation, laneStaffConfig.B, pushNotification, refreshState, student.id, student.name]
+  );
+
   const resetAllDemoData = useCallback(() => {
     resetRequestsToDemo();
     resetConsentsToDemo();
@@ -777,10 +1270,15 @@ export function AppProvider({ children }) {
     setStudent(DEFAULT_STUDENT);
     setActiveJourney(EMPTY_JOURNEY);
     setNotifications(INITIAL_NOTIFICATIONS);
+    setUrgentEscalations([]);
+    setCheckBacks([]);
+    setPeerRegistrations([]);
+    setWorkbookData(EMPTY_WORKBOOK);
+    setLaneStaffConfig(LANE_STAFF_CONFIG);
     refreshState();
     addToast({
       title: 'Demo environment reset',
-      description: 'All requests, consultations, consents, and simulated slots have been restored.',
+      description: 'All requests, consultations, consents, workbooks, and simulated slots have been restored.',
       type: 'info',
     });
   }, [addToast, refreshState]);
@@ -826,6 +1324,23 @@ export function AppProvider({ children }) {
     feedbackList,
     coordinatorRole,
     setCoordinatorRole,
+    laneStaffConfig,
+    updateLaneStaffConfig,
+    resetLaneStaffConfig,
+    urgentEscalations,
+    createUrgentEscalation,
+    resolveUrgentEscalation,
+    checkBacks,
+    scheduleLaneCCheckBack,
+    cancelCheckBack,
+    completeCheckBack,
+    peerRegistrations,
+    registerPeerSession,
+    cancelPeerSession,
+    workbookData,
+    saveWorkbook,
+    resetWorkbook,
+    submitNeedHelpSooner,
     waitlistEntries,
     activeJourney,
     startNewJourney,

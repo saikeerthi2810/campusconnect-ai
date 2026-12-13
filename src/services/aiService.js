@@ -54,6 +54,17 @@ export function interpretStudentMessage(message) {
     };
   }
 
+  if (analysis.lane === 'C') {
+    const top = analysis.recommendations[0];
+    return {
+      status: 'lane_c',
+      isUrgent: false,
+      reply: `This looks well suited for Lane C (Start Now) — ${top.department.name} offers immediate self-help guides, workshops, or peer support without waiting in a formal queue. You can also switch to human support anytime.`,
+      analysis,
+      suggestGuidedDiscovery: false,
+    };
+  }
+
   if (analysis.recommendations.length > 1) {
     const names = analysis.recommendations.map((r) => r.department.name).join(', ');
     return {
@@ -69,7 +80,7 @@ export function interpretStudentMessage(message) {
   return {
     status: 'mapped',
     isUrgent: false,
-    reply: `Based on what you shared, ${top.department.name} looks like a relevant place to start. You can review the pathway, adjust what is shared, or explore other options.`,
+    reply: `Based on what you shared, ${top.department.name} (Lane ${analysis.lane}) looks like a relevant place to start. You can review the pathway, adjust what is shared, or explore other options.`,
     analysis,
     suggestGuidedDiscovery: false,
   };

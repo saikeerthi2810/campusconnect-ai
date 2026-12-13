@@ -1,11 +1,22 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Search, Filter } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DEPARTMENTS, DEPARTMENT_BY_ID } from '../data/departments';
 import { Badge, EmptyState } from '../components/ui/Primitives';
-import { RequestDetailsPanel } from '../components/coordinator/RequestDetailsPanel';
+import {
+  RequestDetailsPanel,
+  getLaneBadgeMeta,
+} from '../components/coordinator/RequestDetailsPanel';
+import { UrgentEscalationsBanner } from '../components/coordinator/UrgentEscalationsBanner';
+
+function laneRank(req) {
+  if (req.lane === 'A') return 0;
+  if (req.flaggedForHumanReview || req.urgency === 'High' || req.priority === 'High') return 1;
+  if (req.lane === 'B') return 2;
+  return 3;
+}
 
 export function RequestQueue() {
   const { requests } = useApp();
@@ -14,21 +25,27 @@ export function RequestQueue() {
 
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
+  const [laneFilter, setLaneFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(
     () => highlightParam || requests[0]?.id || null
   );
 
-  const filtered = requests.filter((r) => {
-    const matchesSearch =
-      !search.trim() ||
-      r.id.toLowerCase().includes(search.toLowerCase()) ||
-      r.studentName.toLowerCase().includes(search.toLowerCase()) ||
-      r.primaryNeed.toLowerCase().includes(search.toLowerCase());
-    const matchesDept = deptFilter === 'all' || r.departmentId === deptFilter;
-    const matchesStatus = statusFilter === 'all' || r.status === statusFilter;
-    return matchesSearch && matchesDept && matchesStatus;
-  });
+  const filtered = useMemo(() => {
+    return requests
+      .filter((r) => {
+        const matchesSearch =
+          !search.trim() ||
+          r.id.toLowerCase().includes(search.toLowerCase()) ||
+          r.studentName.toLowerCase().includes(search.toLowerCase()) ||
+          r.primaryNeed.toLowerCase().includes(search.toLowerCase());
+        const matchesDept = deptFilter === 'all' || r.departmentId === deptFilter;
+        const matchesLane = laneFilter === 'all' || r.lane === laneFilter;
+        const matchesStatus = statusFilter === 'all' || r.status === statusFilter;
+        return matchesSearch && matchesDept && matchesLane && matchesStatus;
+      })
+      .sort((a, b) => laneRank(a) - laneRank(b));
+  }, [deptFilter, laneFilter, requests, search, statusFilter]);
 
   const selectedRequest =
     requests.find((r) => r.id === selectedId) || filtered[0] || null;
@@ -48,10 +65,13 @@ export function RequestQueue() {
             <Badge variant="demo">DEMO DATA – SIMULATED</Badge>
           </div>
           <p className="text-sm text-[#94A3B8]">
-            Review student-consented requests, request clarifications, or propose warm handoffs.
+            Review student-consented requests by Stepped-Care Lane (A / B / C), urgency, and routing reason.
           </p>
         </div>
       </div>
+
+      {/* Urgent Lane A Escalations */}
+      <UrgentEscalationsBanner />
 
       {/* Filters */}
       <div className="cc-card p-4 flex flex-wrap items-center gap-3">
@@ -66,8 +86,20 @@ export function RequestQueue() {
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Filter className="w-4 h-4 text-[#94A3B8]" />
+          <select
+            value={laneFilter}
+            onChange={(e) => setLaneFilter(e.target.value)}
+            aria-label="Filter by lane"
+            className="px-3 py-2 rounded-[10px] border border-[#2C4666] text-xs font-medium bg-[#0E1A2B] text-[#F1F5F9]"
+          >
+            <option value="all">All Lanes</option>
+            <option value="A">LANE A – URGENT</option>
+            <option value="B">LANE B – PERSON SOON</option>
+            <option value="C">LANE C – START NOW</option>
+          </select>
+
           <select
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
@@ -102,7 +134,7 @@ export function RequestQueue() {
       {filtered.length === 0 ? (
         <EmptyState
           title="No matching requests"
-          description="Try clearing your department or status filter."
+          description="Try clearing your lane, department, or status filter."
         />
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -112,10 +144,10 @@ export function RequestQueue() {
                 <thead>
                   <tr className="bg-[#0E1A2B] border-b border-[#243B55] text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                     <th className="py-3 px-4">Request ID</th>
+                    <th className="py-3 px-4">Lane</th>
                     <th className="py-3 px-4">Student</th>
                     <th className="py-3 px-4">Department</th>
                     <th className="py-3 px-4">Category</th>
-                    <th className="py-3 px-4">Priority</th>
                     <th className="py-3 px-4">Status</th>
                   </tr>
                 </thead>
@@ -123,6 +155,7 @@ export function RequestQueue() {
                   {filtered.map((req) => {
                     const dept = DEPARTMENT_BY_ID[req.departmentId];
                     const selected = selectedRequest?.id === req.id;
+                    const laneMeta = getLaneBadgeMeta(req.lane);
                     return (
                       <tr
                         key={req.id}
@@ -134,19 +167,20 @@ export function RequestQueue() {
                         <td className="py-3.5 px-4 font-mono font-bold text-[#5EEAD4] whitespace-nowrap">
                           {req.id}
                         </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <Badge variant={laneMeta.variant}>{laneMeta.label}</Badge>
+                        </td>
                         <td className="py-3.5 px-4 font-medium text-[#F1F5F9] whitespace-nowrap">
                           {req.studentName}
+                          {req.flaggedForHumanReview && (
+                            <span className="ml-1.5 inline-block w-2 h-2 rounded-full bg-[#F87171]" title="Flagged for faster human review" />
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-[#CBD5E1] whitespace-nowrap">
                           {dept?.shortName}
                         </td>
                         <td className="py-3.5 px-4 text-[#94A3B8] max-w-[160px] truncate">
                           {req.primaryNeed}
-                        </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <Badge variant={req.priority === 'High' ? 'red' : 'neutral'}>
-                            {req.priority}
-                          </Badge>
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <Badge

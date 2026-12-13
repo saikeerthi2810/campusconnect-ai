@@ -93,7 +93,9 @@ export function ScheduleConsultationModal({
     existingConsultation?.meetingLink || ''
   );
   const [useDemoLink, setUseDemoLink] = useState(
-    existingConsultation ? Boolean(existingConsultation.isDemoLink) : true
+    existingConsultation?.consultationType === 'Online'
+      ? Boolean(existingConsultation.isDemoLink)
+      : true
   );
 
   // In-person

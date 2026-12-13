@@ -246,7 +246,7 @@ export const DEPARTMENT_BY_ID = Object.fromEntries(
 );
 
 export const DEPARTMENT_STAFF = {
-  counselling: ['Dr. Meera Iyer', 'Counsellor A', 'Counsellor B'],
+  counselling: ['Dr. Arjun Reddy', 'Dr. Meera Iyer', 'Counsellor B'],
   academic: ['Academic Advisor Lin', 'Study Coach Marcus', 'Dr. S. Rao'],
   financial: ['Financial Aid Advisor A', 'Bursary Officer Priya'],
   welfare: ['Welfare Caseworker Sam', 'Support Navigator Elena'],
@@ -255,9 +255,47 @@ export const DEPARTMENT_STAFF = {
   accessibility: ['Accessibility Specialist Nair', 'Assistive Tech Lead'],
   health: ['Campus Nurse Triage', 'Dr. A. Menon (GP)'],
   affairs: ['Student Affairs Officer', 'Campus Advocate'],
-  peer: ['Senior Peer Mentor', 'Evening Drop-In Coordinator'],
+  peer: ['Ms. Kavya Sharma', 'Senior Peer Mentor', 'Evening Drop-In Coordinator'],
   international: ['Visa & Global Advisor', 'Cultural Support Lead'],
-  protection: ['Duty Safeguarding Officer', 'Protection Case Lead'],
+  protection: ['Dr. Meera Iyer', 'Duty Safeguarding Officer', 'Protection Case Lead'],
+};
+
+export const LANE_STAFF_CONFIG = {
+  A: {
+    lane: 'A',
+    laneTitle: 'LANE A – URGENT',
+    name: 'Dr. Meera Iyer',
+    role: 'Urgent Support Specialist',
+    departmentId: 'protection',
+    responsibility:
+      'Receive urgent human-support escalations, coordinate immediate human intervention, and connect students to university crisis-support teams.',
+    contactNumber: '+91 90000 12345 (Demo Duty Line)',
+    demoNote:
+      'Demonstration assignment only — not a live 24/7 emergency responder. Institutional emergency contacts remain configurable.',
+  },
+  B: {
+    lane: 'B',
+    laneTitle: 'LANE B – PERSON SOON',
+    name: 'Dr. Arjun Reddy',
+    role: 'Student Counsellor',
+    departmentId: 'counselling',
+    responsibility:
+      'Handle counselling referrals, review consented Support Passports, conduct intake consultations, and manage follow-ups.',
+    contactNumber: '+91 90000 22334 (Demo)',
+    demoNote: 'Default Lane B counselling intake demonstration specialist.',
+  },
+  C: {
+    lane: 'C',
+    laneTitle: 'LANE C – START NOW',
+    name: 'Ms. Kavya Sharma',
+    role: 'Student Support & Peer Resource Coordinator',
+    departmentId: 'peer',
+    responsibility:
+      'Manage peer-support resources, coordinate workshops, maintain self-help tools, oversee optional 48-hour check-ins, and assist transitions to Lane B.',
+    contactNumber: 'Peer & Resource Desk (Demo)',
+    demoNote:
+      'Coordinates self-service and peer resources; clinical counselling appointments are not auto-assigned in Lane C.',
+  },
 };
 
 export const DEPARTMENT_STAFF_DETAILS = {
@@ -297,19 +335,37 @@ export const DEPARTMENT_STAFF_DETAILS = {
     roomNumber: 'Suite 12',
     location: 'Student Welfare Hub',
   },
+  peer: {
+    designation: 'Student Support & Peer Resource Coordinator',
+    contactNumber: '+91 90000 55410 (Demo)',
+    buildingName: 'Student Centre',
+    block: 'South Wing',
+    floor: '1st Floor',
+    roomNumber: 'The Hearth Lounge',
+    location: 'Campus Peer Support Hub',
+  },
+  protection: {
+    designation: 'Urgent Support Specialist',
+    contactNumber: '+91 90000 12345 (Demo)',
+    buildingName: 'Protected Access Suite',
+    block: 'Safety Hub',
+    floor: 'Ground Floor',
+    roomNumber: 'Suite 1',
+    location: 'Student Protection & Duty Response Office',
+  },
 };
 
 export const CRISIS_CONTACTS = [
   {
     name: 'Campus Security & 24/7 Duty Responder (Demo)',
     detail: 'Ext. 9999 / +1 (555) 019-9999',
-    note: 'Immediate on-campus human safety response, 24/7',
+    note: 'Immediate on-campus human safety response (configurable demo institutional number)',
     type: 'campus',
   },
   {
     name: 'University Crisis Support Line (Demo)',
     detail: '+1 (555) 014-8822',
-    note: 'Direct connection to an on-call duty clinician',
+    note: 'Direct connection to an on-call duty clinician (configurable demo contact)',
     type: 'clinical',
   },
   {
@@ -317,5 +373,164 @@ export const CRISIS_CONTACTS = [
     detail: 'Call 911 / 988 (or local emergency number)',
     note: 'For immediate life-threatening emergencies anywhere',
     type: 'emergency',
+  },
+];
+
+export const PEER_SUPPORT_SESSIONS = [
+  {
+    id: 'PEER-SESS-1',
+    title: 'Evening Peer Listening Drop-In',
+    date: 'Daily (Mon–Sat)',
+    timing: '5:00 PM – 8:00 PM',
+    mode: 'In-Person (The Hearth Lounge, Student Centre)',
+    facilitator: 'Ms. Kavya Sharma & Senior Peer Listeners',
+    spotsNote: 'Drop-in friendly • Demo scheduling',
+  },
+  {
+    id: 'PEER-SESS-2',
+    title: 'Anonymous Private Peer Text Circle',
+    date: 'Daily',
+    timing: '6:30 PM – 9:30 PM',
+    mode: 'Online (Simulated Confidential Chat)',
+    facilitator: 'Trained Student Peer Mentors',
+    spotsNote: 'Low-pressure • No camera required',
+  },
+  {
+    id: 'PEER-SESS-3',
+    title: 'Mid-Term Study Stress & Balance Circle',
+    date: 'Wednesdays & Fridays',
+    timing: '4:00 PM – 5:15 PM',
+    mode: 'Hybrid (Student Centre Room 108 / Online)',
+    facilitator: 'Ms. Kavya Sharma',
+    spotsNote: 'Peer group sharing & study habits',
+  },
+];
+
+export const RESOURCE_DIRECTORY_CATEGORIES = [
+  {
+    id: 'emotional',
+    title: 'Emotional Wellbeing',
+    badge: 'Wellbeing • Demo',
+    items: [
+      {
+        title: 'Coping with Persistent Anxiety & Worry',
+        format: 'Self-help Guide',
+        duration: '6 mins read',
+        contact: 'Wellbeing Pavilion, Level 2 • wellness.demo@campusconnect.edu',
+        body: 'Practical steps for recognising stress spirals early: grounding techniques, sleep anchors, and knowing when to step up from self-help to a Lane B counsellor intake.',
+      },
+      {
+        title: 'Understanding What Happens in First-Time Counselling',
+        format: 'Student FAQ',
+        duration: '4 mins read',
+        contact: 'Student Counselling Intake Desk (Simulated)',
+        body: 'Explains confidentiality boundaries, what topics you can bring, and how your Support Passport prevents you from having to retell painful details repeatedly.',
+      },
+    ],
+  },
+  {
+    id: 'academic',
+    title: 'Academic Support',
+    badge: 'Studies • Demo',
+    items: [
+      {
+        title: 'Exam & Deadline Triage Toolkit',
+        format: 'Study Guide',
+        duration: '8 mins',
+        contact: 'Learning Commons, Room 104 • academic.demo@campusconnect.edu',
+        body: 'A realistic method to rank upcoming assignments by credit weight and deadline, break 2-hour tasks into 20-minute blocks, and request formal extensions when ill.',
+      },
+      {
+        title: 'Applying for Mitigating Circumstances',
+        format: 'Policy Checklist',
+        duration: '5 mins',
+        contact: 'Faculty Academic Advising (Demo Institutional Info)',
+        body: 'Lists the evidence types accepted by the university, submission deadlines, and how Academic Advisors coordinate with Student Counselling or Health Services.',
+      },
+    ],
+  },
+  {
+    id: 'financial',
+    title: 'Financial Assistance',
+    badge: 'Finance • Demo',
+    items: [
+      {
+        title: 'Emergency Living & Hostel Fee Bursary Overview',
+        format: 'Financial Guide',
+        duration: '5 mins read',
+        contact: 'Student Central, Desk B • finaid.demo@campusconnect.edu',
+        body: 'Outlines short-term interest-free fee deferrals, hardship grants for unexpected household income changes, and required supporting documents (simulated institutional guide).',
+      },
+      {
+        title: 'Tuition & Residence Instalment Plan Options',
+        format: 'Budgeting Aid',
+        duration: '4 mins',
+        contact: 'Student Accounts Demo Desk',
+        body: 'Explains how to request split monthly payments rather than lump-sum dues, plus referral steps to Student Welfare if broader emergency aid is needed.',
+      },
+    ],
+  },
+  {
+    id: 'housing',
+    title: 'Housing & Accommodation',
+    badge: 'Housing • Demo',
+    items: [
+      {
+        title: 'Roommate Mediation & Room Transfer Process',
+        format: 'Residence Guide',
+        duration: '5 mins',
+        contact: 'Residential Life Office, Block A • housing.demo@campusconnect.edu',
+        body: 'Details confidential informal mediation with residence mentors, when temporary safe relocation rooms can be requested, and escalation steps for urgent safety issues.',
+      },
+      {
+        title: 'Off-Campus Tenant Rights & Emergency Housing',
+        format: 'Directory',
+        duration: '6 mins',
+        contact: 'Accommodation Advisory Desk (Demo)',
+        body: 'Simulated directory covering lease disputes, notice period support, and emergency short-stay campus rooms.',
+      },
+    ],
+  },
+  {
+    id: 'peer',
+    title: 'Peer Support',
+    badge: 'Peer Community • Demo',
+    items: [
+      {
+        title: 'Evening Peer Listening & Transition Mentors',
+        format: 'Community Program',
+        duration: 'Drop-in 5–8 PM',
+        contact: 'The Hearth Lounge • Ms. Kavya Sharma (Coordinator Demo)',
+        body: 'Trained upper-year student listeners offer judgement-free peer conversation for loneliness, cultural transition, or everyday overwhelm. Not a clinical service.',
+      },
+      {
+        title: 'First-Year & International Coffee Circles',
+        format: 'Weekly Meetup',
+        duration: 'Wed 4:00 PM',
+        contact: 'Global Commons & Student Centre (Demo)',
+        body: 'Informal small-group meetups to build campus social connections without awkward networking pressure.',
+      },
+    ],
+  },
+  {
+    id: 'accessibility',
+    title: 'Accessibility Support',
+    badge: 'Adjustments • Demo',
+    items: [
+      {
+        title: 'Exam Adjustments, Quiet Rooms & Assistive Tech',
+        format: 'Accommodation Guide',
+        duration: '5 mins',
+        contact: 'Inclusive Learning Centre • access.demo@campusconnect.edu',
+        body: 'Step-by-step overview of extra exam time, separate low-distraction rooms, captioning, and temporary adjustments for injury or acute mental health episodes.',
+      },
+      {
+        title: 'Neurodiversity & Focus Coaching',
+        format: 'Support Program',
+        duration: 'Weekly drop-in',
+        contact: 'Accessibility Specialist Nair (Demo)',
+        body: 'Practical executive-function coaching, sensory-friendly study spaces map, and note-taking software access.',
+      },
+    ],
   },
 ];

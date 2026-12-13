@@ -56,15 +56,25 @@ export function createSupportRequest({
   primaryNeed,
   additionalNeeds = [],
   departmentId,
+  recommendedDepartmentId = null,
   lane = 'B',
+  urgency = null,
   priority = 'Medium',
+  laneReason = '',
+  recommendedAction = '',
+  aiSummary = '',
+  assignedStaff = null,
+  assignedStaffRole = null,
   preferredContact = 'Private written request',
   consentedSummary = '',
   consentedFields = ['studentName', 'primaryNeed', 'preferredContact'],
   appointmentId = null,
+  flaggedForHumanReview = false,
 }) {
   const now = new Date().toISOString();
   const id = generateRequestId();
+  const resolvedUrgency =
+    urgency || (lane === 'A' ? 'Immediate' : lane === 'C' ? 'Low' : 'Medium');
 
   const newRequest = {
     id,
@@ -73,9 +83,28 @@ export function createSupportRequest({
     primaryNeed,
     additionalNeeds: consentedFields.includes('additionalContext') ? additionalNeeds : [],
     departmentId,
-    recommendedDepartmentId: departmentId,
+    recommendedDepartmentId: recommendedDepartmentId || departmentId,
     lane,
+    urgency: resolvedUrgency,
     priority,
+    laneReason:
+      laneReason ||
+      (lane === 'A'
+        ? 'Lane A (Urgent): Deterministic safety rules triggered immediate human intervention.'
+        : lane === 'C'
+        ? 'Lane C (Start Now): Low-urgency self-service and peer-support pathway.'
+        : 'Lane B (Person Soon): Student need requires coordinator review and human support.'),
+    recommendedAction:
+      recommendedAction ||
+      (lane === 'A'
+        ? 'Immediate human escalation to Urgent Support Specialist.'
+        : lane === 'C'
+        ? 'Immediate self-service resources & optional 48-hour check-in.'
+        : 'Coordinator review and consultation scheduling.'),
+    aiSummary: aiSummary || consentedSummary,
+    assignedStaff,
+    assignedStaffRole,
+    flaggedForHumanReview,
     status: appointmentId ? 'Appointment pending' : 'Request submitted',
     preferredContact: consentedFields.includes('preferredContact')
       ? preferredContact
@@ -92,7 +121,7 @@ export function createSupportRequest({
         type: 'initial_routing',
         originalDepartment: null,
         proposedDepartment: departmentId,
-        reason: 'Routed via Student Support Passport with explicit consent.',
+        reason: `Routed to Lane ${lane} via transparent rules and student Support Passport.`,
         status: 'submitted',
         studentApproval: 'approved',
         createdAt: now,
@@ -314,7 +343,7 @@ export function declineTransferForHumanSupport(requestId) {
   return updated.find((r) => r.id === requestId);
 }
 
-export function assignSupportStaff(requestId, { departmentId, assignedStaff }) {
+export function assignSupportStaff(requestId, { departmentId, assignedStaff, assignedStaffRole = null }) {
   const now = new Date().toISOString();
   const requests = loadRequests();
   const updated = requests.map((req) => {
@@ -326,6 +355,7 @@ export function assignSupportStaff(requestId, { departmentId, assignedStaff }) {
       ...req,
       departmentId: nextDept,
       assignedStaff,
+      assignedStaffRole: assignedStaffRole || req.assignedStaffRole || null,
       status: nextStatus,
       updatedAt: now,
       coordinatorNote: `Assigned to ${assignedStaff}.`,
@@ -407,6 +437,57 @@ export function updateRequestStatus(requestId, status, coordinatorNote = null) {
       status,
       updatedAt: now,
       coordinatorNote: coordinatorNote !== null ? coordinatorNote : req.coordinatorNote,
+    };
+  });
+  saveRequests(updated);
+  return updated.find((r) => r.id === requestId);
+}
+
+export function flagRequestForHumanReview(
+  requestId,
+  {
+    lane = 'B',
+    urgency = 'High',
+    laneReason = '',
+    recommendedAction = '',
+    assignedStaff = null,
+    assignedStaffRole = null,
+    note = 'Student requested faster human review.',
+    moveToDepartmentId = null,
+  }
+) {
+  const now = new Date().toISOString();
+  const requests = loadRequests();
+  const updated = requests.map((req) => {
+    if (req.id !== requestId) return req;
+    const nextDept = moveToDepartmentId || req.departmentId;
+    return {
+      ...req,
+      lane,
+      urgency,
+      priority: urgency === 'Immediate' ? 'Urgent' : 'High',
+      flaggedForHumanReview: true,
+      departmentId: nextDept,
+      assignedStaff: assignedStaff || req.assignedStaff,
+      assignedStaffRole: assignedStaffRole || req.assignedStaffRole,
+      laneReason: laneReason || req.laneReason,
+      recommendedAction: recommendedAction || req.recommendedAction,
+      status: req.status === 'Support received' ? 'Coordinator reviewed' : req.status,
+      updatedAt: now,
+      coordinatorNote: note,
+      handoffHistory: [
+        ...req.handoffHistory,
+        {
+          id: `HO-${Date.now()}`,
+          type: 'human_review_flagged',
+          originalDepartment: req.departmentId,
+          proposedDepartment: nextDept,
+          reason: note,
+          status: 'flagged_for_review',
+          studentApproval: 'approved',
+          createdAt: now,
+        },
+      ],
     };
   });
   saveRequests(updated);

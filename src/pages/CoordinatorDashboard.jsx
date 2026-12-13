@@ -13,7 +13,11 @@ import { useApp } from '../context/AppContext';
 import { DEPARTMENT_BY_ID } from '../data/departments';
 import { Badge, Button } from '../components/ui/Primitives';
 import { AnalyticsCharts } from '../components/coordinator/AnalyticsCharts';
-import { RequestDetailsPanel } from '../components/coordinator/RequestDetailsPanel';
+import {
+  RequestDetailsPanel,
+  getLaneBadgeMeta,
+} from '../components/coordinator/RequestDetailsPanel';
+import { UrgentEscalationsBanner } from '../components/coordinator/UrgentEscalationsBanner';
 
 function AnimatedCounter({ value }) {
   const [display, setDisplay] = useState(0);
@@ -32,14 +36,22 @@ function AnimatedCounter({ value }) {
   return <>{display}</>;
 }
 
+function laneOrderRank(req) {
+  if (req.lane === 'A') return 0;
+  if (req.flaggedForHumanReview || req.urgency === 'High' || req.priority === 'High') return 1;
+  if (req.lane === 'B') return 2;
+  return 3;
+}
+
 export function CoordinatorDashboard() {
   const { requests } = useApp();
+  const sortedRequests = [...requests].sort((a, b) => laneOrderRank(a) - laneOrderRank(b));
   const [selectedId, setSelectedId] = useState(
-    () => requests[0]?.id || null
+    () => sortedRequests[0]?.id || null
   );
 
   const selectedRequest =
-    requests.find((r) => r.id === selectedId) || requests[0] || null;
+    sortedRequests.find((r) => r.id === selectedId) || sortedRequests[0] || null;
 
   const awaitingReview = requests.filter(
     (r) => r.status === 'Request submitted' || r.status === 'Coordinator reviewed'
@@ -118,6 +130,9 @@ export function CoordinatorDashboard() {
         </Link>
       </div>
 
+      {/* Lane A Urgent Safety Escalations */}
+      <UrgentEscalationsBanner />
+
       {/* 5 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {kpis.map((kpi, idx) => {
@@ -160,7 +175,7 @@ export function CoordinatorDashboard() {
                 Incoming Requests Queue
               </h2>
               <p className="text-xs text-[#94A3B8]">
-                Click any request to inspect its consented passport and take action.
+                Click any request to inspect its lane routing summary, consented passport, and actions.
               </p>
             </div>
             <Link
@@ -172,9 +187,10 @@ export function CoordinatorDashboard() {
           </div>
 
           <div className="divide-y divide-[#243B55] max-h-[460px] overflow-y-auto">
-            {requests.map((req) => {
+            {sortedRequests.map((req) => {
               const dept = DEPARTMENT_BY_ID[req.departmentId];
               const isSelected = selectedRequest?.id === req.id;
+              const laneMeta = getLaneBadgeMeta(req.lane);
               return (
                 <button
                   key={req.id}
@@ -187,10 +203,11 @@ export function CoordinatorDashboard() {
                   }`}
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-bold text-[#5EEAD4]">
                         {req.id}
                       </span>
+                      <Badge variant={laneMeta.variant}>{laneMeta.label}</Badge>
                       <span className="text-sm font-semibold text-[#F1F5F9]">
                         {req.studentName}
                       </span>

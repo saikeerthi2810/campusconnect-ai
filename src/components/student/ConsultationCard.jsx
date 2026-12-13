@@ -103,6 +103,12 @@ export function ConsultationCard({ consultation }) {
     (f) => f.appointmentId === consultation.appointmentId
   );
 
+  const isDetailsVisible = [
+    'Confirmed',
+    'In Progress',
+    'Completed',
+    'Student Did Not Attend',
+  ].includes(consultation.status);
   const isConfirmedOrLive =
     consultation.status === 'Confirmed' || consultation.status === 'In Progress';
   const isFinal =
@@ -120,6 +126,8 @@ export function ConsultationCard({ consultation }) {
       ? 'YOUR CONSULTATION IS CONFIRMED'
       : consultation.status === 'Completed'
       ? 'CONSULTATION COMPLETED'
+      : consultation.status === 'Student Did Not Attend'
+      ? 'APPOINTMENT RECORD (DID NOT ATTEND)'
       : consultation.status === 'Cancelled'
       ? 'APPOINTMENT CANCELLED'
       : consultation.status === 'Reschedule Requested'
@@ -242,13 +250,21 @@ export function ConsultationCard({ consultation }) {
             <UserCheck className="w-3.5 h-3.5 text-[#2DD4BF]" />
             Counsellor / Staff
           </span>
-          <strong className="text-[#F1F5F9] mt-0.5 block">
-            {consultation.assignedStaff}
-          </strong>
-          {consultation.counsellorDesignation && (
-            <span className="text-[#5EEAD4] block">
-              {consultation.counsellorDesignation}
-            </span>
+          {isDetailsVisible ? (
+            <>
+              <strong className="text-[#F1F5F9] mt-0.5 block">
+                {consultation.assignedStaff}
+              </strong>
+              {consultation.counsellorDesignation && (
+                <span className="text-[#5EEAD4] block">
+                  {consultation.counsellorDesignation}
+                </span>
+              )}
+            </>
+          ) : (
+            <strong className="text-[#94A3B8] mt-0.5 block font-medium">
+              Awaiting confirmation
+            </strong>
           )}
         </div>
 
@@ -280,8 +296,27 @@ export function ConsultationCard({ consultation }) {
         </div>
       </div>
 
-      {/* FEATURE 1: ONLINE CONSULTATION – MEETING LINK */}
-      {consultation.consultationType === 'Online' && (
+      {/* BEFORE CONFIRMATION: Hide all counsellor details, URLs, locations & callback instructions */}
+      {!isDetailsVisible && (
+        <div className="p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] text-xs leading-relaxed">
+          {consultation.status === 'Cancelled' ? (
+            <p className="text-[#F87171]">
+              This appointment has been cancelled. Counsellor details, meeting links, and venue instructions are hidden.
+            </p>
+          ) : consultation.status === 'Reschedule Requested' ? (
+            <p className="text-[#FDE68A]">
+              Your consultation is awaiting coordinator reconfirmation for the requested reschedule. Counsellor details and consultation instructions will appear once reconfirmed.
+            </p>
+          ) : (
+            <p className="text-[#CBD5E1]">
+              Your consultation request is awaiting coordinator confirmation. Counsellor details and consultation instructions will be available once your appointment is confirmed.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* FEATURE 1: ONLINE CONSULTATION – MEETING LINK (ONLY WHEN DETAILS VISIBLE) */}
+      {isDetailsVisible && consultation.consultationType === 'Online' && (
         <div className="p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] space-y-3">
           {isConfirmedOrLive ? (
             consultation.meetingLink ? (
@@ -344,13 +379,18 @@ export function ConsultationCard({ consultation }) {
               </p>
             )
           ) : (
-            <p className="text-xs text-[#94A3B8]">
-              {consultation.status === 'Completed'
-                ? 'This online consultation has been marked as completed.'
-                : consultation.status === 'Cancelled'
-                ? 'This consultation was cancelled; the meeting link is inactive.'
-                : `Online join link will appear once status is Confirmed (current: ${consultation.status}).`}
-            </p>
+            <div className="space-y-1">
+              <p className="text-xs text-[#94A3B8]">
+                {consultation.status === 'Completed'
+                  ? 'This online consultation has been marked as completed.'
+                  : 'Historical record: Student Did Not Attend. Join link is inactive.'}
+              </p>
+              {consultation.meetingLink && (
+                <p className="text-[11px] font-mono text-[#64748B] break-all">
+                  Recorded link: {consultation.meetingLink}
+                </p>
+              )}
+            </div>
           )}
           {consultation.instructions && (
             <p className="text-xs text-[#CBD5E1] pt-2 border-t border-[#243B55]">
@@ -361,7 +401,7 @@ export function ConsultationCard({ consultation }) {
       )}
 
       {/* FEATURE 2: IN-PERSON CONSULTATION – COUNSELLOR AND LOCATION DETAILS */}
-      {consultation.consultationType === 'In-person' && (
+      {isDetailsVisible && consultation.consultationType === 'In-person' && (
         <div className="p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-semibold text-[#F1F5F9] flex items-center gap-1.5">
@@ -433,7 +473,7 @@ export function ConsultationCard({ consultation }) {
       )}
 
       {/* PHONE CONSULTATION */}
-      {consultation.consultationType === 'Phone' && (
+      {isDetailsVisible && consultation.consultationType === 'Phone' && (
         <div className="p-4 rounded-[12px] bg-[#0E1A2B] border border-[#243B55] space-y-1.5 text-xs">
           <p className="font-semibold text-[#F1F5F9] flex items-center gap-1.5">
             <Phone className="w-4 h-4 text-[#2DD4BF]" />
@@ -443,7 +483,11 @@ export function ConsultationCard({ consultation }) {
             Scheduled for <strong>{consultation.date}</strong> at{' '}
             <strong>{consultation.callbackTime || consultation.time}</strong> (
             {consultation.duration} min) with{' '}
-            <strong>{consultation.assignedStaff}</strong>.
+            <strong>{consultation.assignedStaff}</strong>
+            {consultation.counsellorDesignation
+              ? ` (${consultation.counsellorDesignation})`
+              : ''}
+            .
           </p>
           <p className="text-[#CBD5E1]">
             <strong>Callback instructions:</strong>{' '}
@@ -915,10 +959,18 @@ export function ConsultationCard({ consultation }) {
             <div>
               <span className="text-[#94A3B8] block">Counsellor &amp; Designation</span>
               <strong className="text-[#F1F5F9]">
-                {consultation.assignedStaff}
-                {consultation.counsellorDesignation
-                  ? ` (${consultation.counsellorDesignation})`
-                  : ''}
+                {isDetailsVisible ? (
+                  <>
+                    {consultation.assignedStaff}
+                    {consultation.counsellorDesignation
+                      ? ` (${consultation.counsellorDesignation})`
+                      : ''}
+                  </>
+                ) : (
+                  <span className="text-[#94A3B8] font-medium">
+                    Awaiting coordinator confirmation
+                  </span>
+                )}
               </strong>
             </div>
             <div>
@@ -953,7 +1005,11 @@ export function ConsultationCard({ consultation }) {
                       {new Date(entry.timestamp).toLocaleString()}
                     </span>
                   </div>
-                  <p className="text-[#CBD5E1] pt-1">{entry.note}</p>
+                  <p className="text-[#CBD5E1] pt-1">
+                    {isDetailsVisible
+                      ? entry.note
+                      : 'Consultation details and coordinator assignment will be revealed once confirmed.'}
+                  </p>
                 </div>
               ))}
             </div>

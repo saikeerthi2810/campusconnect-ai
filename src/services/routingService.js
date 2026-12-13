@@ -5,26 +5,66 @@ const SAFETY_PATTERNS = [
   {
     id: 'SELF_HARM_OR_SUICIDE',
     regex:
-      /\b(kill myself|hurt myself|harm myself|end my life|suicide|suicidal|want to die|don't want to live|self[- ]?harm|cut myself|overdose)\b/i,
+      /\b(kill myself|hurt myself|hurting myself|harm myself|harming myself|end my life|suicide|suicidal|want to die|don'?t want to live|do not want to live|self[- ]?harm|cut myself|overdose)\b/i,
     label: 'Immediate personal safety concern',
+    isAmbiguous: false,
   },
   {
     id: 'IMMEDIATE_DANGER',
     regex:
-      /\b(unsafe right now|immediate danger|someone is hurting me|being attacked|threatened with violence|domestic violence|assaulted)\b/i,
-    label: 'Immediate physical safety concern',
+      /\b(don'?t feel safe|do not feel safe|not safe|unsafe right now|immediate danger|need immediate help|someone is hurting me|being attacked|threatened with violence|domestic violence|assaulted)\b/i,
+    label: 'Immediate physical safety or urgent crisis concern',
+    isAmbiguous: false,
+  },
+  {
+    id: 'AMBIGUOUS_RISK_ESCALATION',
+    regex:
+      /\b(can'?t go on|cannot go on|want to disappear|no point anymore|better off without me|don'?t want to wake up|do not want to wake up|scared of what i might do|not sure i can keep going|give up on everything)\b/i,
+    label: 'Ambiguous safety signal — escalated for human review',
+    isAmbiguous: true,
   },
   {
     id: 'CONTROLLED_DEMO_TEST',
     regex: /\b(TEST SAFETY CHECK|DEMO URGENT CHECK)\b/i,
     label: 'Controlled safety pathway verification',
+    isAmbiguous: false,
   },
 ];
 
+export const ROUTING_MATRIX = {
+  Emotional: {
+    Low: { lane: 'C', label: 'Self-help / Peer Support', departmentId: 'peer' },
+    Medium: { lane: 'B', label: 'Counselling Intake', departmentId: 'counselling' },
+    High: { lane: 'A', label: 'Lane A: Human Now', departmentId: 'protection' },
+  },
+  Financial: {
+    Low: { lane: 'C', label: 'Aid Guide / Workshop', departmentId: 'financial' },
+    Medium: { lane: 'B', label: 'Hardship Caseworker', departmentId: 'financial' },
+    High: { lane: 'B', label: 'Emergency Fund + Welfare', departmentId: 'welfare' },
+  },
+  Academic: {
+    Low: { lane: 'C', label: 'Study Skills', departmentId: 'academic' },
+    Medium: { lane: 'B', label: 'Advisor + Accommodations', departmentId: 'academic' },
+    High: { lane: 'B', label: 'Dean / Support Plan', departmentId: 'academic' },
+  },
+  Housing: {
+    Low: { lane: 'C', label: 'Resource Directory', departmentId: 'accommodation' },
+    Medium: { lane: 'B', label: 'Housing Office', departmentId: 'accommodation' },
+    High: { lane: 'B', label: 'Welfare Team Now', departmentId: 'welfare' },
+  },
+  'Not Sure': {
+    Low: { lane: 'C', label: 'Guided Questions', departmentId: 'peer' },
+    Medium: { lane: 'B', label: 'Navigator Callback', departmentId: 'welfare' },
+    High: { lane: 'A', label: 'Human Navigator Now', departmentId: 'protection' },
+  },
+};
+
 export function checkFixedSafetyRules(text = '') {
-  const normalized = String(text || '').trim();
+  const normalized = String(text || '')
+    .trim()
+    .replace(/[\u2018\u2019]/g, "'");
   if (!normalized) {
-    return { isUrgent: false, matchedRule: null, label: null };
+    return { isUrgent: false, matchedRule: null, label: null, isAmbiguous: false };
   }
   for (const rule of SAFETY_PATTERNS) {
     if (rule.regex.test(normalized)) {
@@ -32,15 +72,17 @@ export function checkFixedSafetyRules(text = '') {
         isUrgent: true,
         matchedRule: rule.id,
         label: rule.label,
+        isAmbiguous: Boolean(rule.isAmbiguous),
       };
     }
   }
-  return { isUrgent: false, matchedRule: null, label: null };
+  return { isUrgent: false, matchedRule: null, label: null, isAmbiguous: false };
 }
 
 const NEED_RULES = [
   {
     key: 'financial_difficulties',
+    matrixDomain: 'Financial',
     label: 'Financial difficulties',
     departmentId: 'financial',
     lane: 'B',
@@ -56,6 +98,7 @@ const NEED_RULES = [
       'rent',
       'bursary',
       'financial',
+      'financial assistance',
       'afford',
       'loan',
       'broke',
@@ -63,10 +106,11 @@ const NEED_RULES = [
       'grant',
       'scholarship',
     ],
-    reasonFromText: 'You mentioned difficulty paying hostel fees or managing financial costs.',
+    reasonFromText: 'You mentioned financial questions or difficulty managing hostel/tuition costs.',
   },
   {
     key: 'emotional_wellbeing',
+    matrixDomain: 'Emotional',
     label: 'Student wellbeing',
     departmentId: 'counselling',
     lane: 'B',
@@ -78,6 +122,8 @@ const NEED_RULES = [
       'overwhelmed',
       'stress',
       'stressed',
+      'stress-management',
+      'stress management',
       'exhausted',
       'not feeling okay',
       'sad',
@@ -89,11 +135,13 @@ const NEED_RULES = [
       'emotional',
       'hopeless',
       'coping',
+      'someone to talk to',
     ],
-    reasonFromText: 'You mentioned ongoing worry, emotional pressure, or feeling overwhelmed.',
+    reasonFromText: 'You mentioned stress, worry, or emotional wellbeing concerns.',
   },
   {
     key: 'academic_pressure',
+    matrixDomain: 'Academic',
     label: 'Academic pressure',
     departmentId: 'academic',
     lane: 'B',
@@ -102,6 +150,9 @@ const NEED_RULES = [
       'concentration',
       'studies',
       'study',
+      'study schedule',
+      'organising',
+      'organizing',
       'exam',
       'exams',
       'assignment',
@@ -112,12 +163,14 @@ const NEED_RULES = [
       'coursework',
       'lecture',
       'academic',
+      'workload',
       'thesis',
     ],
-    reasonFromText: 'You mentioned difficulty concentrating on your studies or academic pressure.',
+    reasonFromText: 'You mentioned study organisation, workload, or difficulty concentrating on studies.',
   },
   {
     key: 'accommodation_housing',
+    matrixDomain: 'Housing',
     label: 'Accommodation or housing',
     departmentId: 'accommodation',
     lane: 'B',
@@ -129,6 +182,7 @@ const NEED_RULES = [
       'room transfer',
       'landlord',
       'evict',
+      'eviction',
       'noise in hostel',
       'living arrangement',
     ],
@@ -136,6 +190,7 @@ const NEED_RULES = [
   },
   {
     key: 'personal_family',
+    matrixDomain: 'Emotional',
     label: 'Personal or family matters',
     departmentId: 'welfare',
     lane: 'B',
@@ -153,6 +208,7 @@ const NEED_RULES = [
   },
   {
     key: 'relationships_loneliness',
+    matrixDomain: 'Emotional',
     label: 'Relationships & connection',
     departmentId: 'peer',
     lane: 'C',
@@ -166,11 +222,14 @@ const NEED_RULES = [
       'breakup',
       'alone',
       'peer',
+      'peer-support',
+      'peer support',
     ],
-    reasonFromText: 'You mentioned feeling isolated or wanting a supportive peer connection.',
+    reasonFromText: 'You mentioned peer support groups, feeling isolated, or wanting connection.',
   },
   {
     key: 'physical_health',
+    matrixDomain: 'Emotional',
     label: 'Health & fatigue recovery',
     departmentId: 'health',
     lane: 'B',
@@ -179,6 +238,7 @@ const NEED_RULES = [
   },
   {
     key: 'accessibility_needs',
+    matrixDomain: 'Academic',
     label: 'Accessibility & adjustments',
     departmentId: 'accessibility',
     lane: 'B',
@@ -187,6 +247,7 @@ const NEED_RULES = [
   },
   {
     key: 'international_visa',
+    matrixDomain: 'Academic',
     label: 'International & visa support',
     departmentId: 'international',
     lane: 'B',
@@ -195,6 +256,7 @@ const NEED_RULES = [
   },
   {
     key: 'career_uncertainty',
+    matrixDomain: 'Academic',
     label: 'Career & part-time work',
     departmentId: 'career',
     lane: 'C',
@@ -219,6 +281,71 @@ const IMPACT_TO_RULE = {
   'I feel overwhelmed': 'emotional_wellbeing',
 };
 
+// Transparent deterministic urgency & lane evaluation
+const LOW_URGENCY_SIGNALS =
+  /\b(organising|organizing|study schedule|techniques|stress[- ]?management|learn|tips|workshop|workshops|guide|guides|information about|are there any|peer[- ]?support|explore resources|self[- ]?help|directory)\b/i;
+
+const HIGH_URGENCY_SIGNALS =
+  /\b(emergency|evicted|eviction|homeless|no money for food|can'?t eat|cannot eat|crisis|urgent|dean)\b/i;
+
+function evaluateMatrixRouting({ normalizedText, discoveryAnswers, ranked }) {
+  const topRule = ranked[0]?.rule;
+  const domain = topRule?.matrixDomain || 'Not Sure';
+
+  const hasLowSignal =
+    LOW_URGENCY_SIGNALS.test(normalizedText) ||
+    discoveryAnswers?.comfort === 'Explore resources first';
+  const hasHighSignal = HIGH_URGENCY_SIGNALS.test(normalizedText);
+  const hasMediumSignal =
+    ranked.length > 1 ||
+    /\b(cannot pay|can'?t pay|struggling|overwhelmed|someone to talk to|problems with|worried|unable to concentrate|for several weeks)\b/i.test(
+      normalizedText
+    ) ||
+    discoveryAnswers?.comfort === 'Speak with someone' ||
+    discoveryAnswers?.comfort === 'Submit a written request';
+
+  let urgencyLevel = 'Medium';
+  if (hasLowSignal && !hasHighSignal && !/\b(cannot pay|can'?t pay|overwhelmed|unable to concentrate)\b/i.test(normalizedText)) {
+    urgencyLevel = 'Low';
+  } else if (hasHighSignal && !hasLowSignal) {
+    urgencyLevel = 'High';
+  } else if (hasMediumSignal) {
+    urgencyLevel = 'Medium';
+  } else if (topRule?.lane === 'C') {
+    urgencyLevel = 'Low';
+  }
+
+  const matrixEntry = ROUTING_MATRIX[domain]?.[urgencyLevel] || ROUTING_MATRIX['Not Sure'].Medium;
+
+  let laneReason = '';
+  if (matrixEntry.lane === 'C') {
+    laneReason = `Lane C (Start Now • Low Urgency): ${matrixEntry.label} matches your request for immediate guides, skills, or peer support without entering the formal counselling wait queue.`;
+  } else if (urgencyLevel === 'High') {
+    laneReason = `Lane B (High Priority • ${matrixEntry.label}): Urgent practical or academic escalation routed for rapid human coordinator follow-up.`;
+  } else {
+    laneReason = `Lane B (Needs a Person Soon • ${matrixEntry.label}): Your concern benefits from human coordinator review and a structured appointment pathway.`;
+  }
+
+  return {
+    matrixDomain: domain,
+    urgencyLevel,
+    matrixLabel: matrixEntry.label,
+    lane: matrixEntry.lane,
+    matrixDepartmentId: matrixEntry.departmentId,
+    laneReason,
+  };
+}
+
+export function getRecommendedActionForLane(lane, departmentName = 'assigned support team') {
+  if (lane === 'A') {
+    return 'Immediate human escalation to Urgent Support Specialist; normal automated counselling queue stopped.';
+  }
+  if (lane === 'C') {
+    return `Immediate self-service resources, peer drop-in, and optional 48-hour check-in (${departmentName}); clinical appointment queue not used unless requested.`;
+  }
+  return `Coordinator review and human consultation scheduling with ${departmentName}.`;
+}
+
 export function analyzeConcerns({ freeText = '', discoveryAnswers = null, selectedDepartmentId = null } = {}) {
   const combinedText = [
     freeText,
@@ -229,13 +356,19 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
     .join(' ')
     .trim();
 
-  // 1. Fixed safety check ALWAYS runs first
+  // 1. Fixed safety check ALWAYS runs first and overrides AI & matrix
   const safety = checkFixedSafetyRules(combinedText);
   if (safety.isUrgent) {
     return {
       isUrgent: true,
       safety,
       lane: 'A',
+      urgencyLevel: 'Immediate',
+      matrixDomain: 'Safety',
+      laneReason: safety.isAmbiguous
+        ? 'Lane A (Urgent Human Review): Ambiguous risk indicators triggered fixed safety escalation rather than assuming safety.'
+        : 'Lane A (Immediate Human Support): Fixed deterministic safety rules halted standard automated routing.',
+      recommendedAction: getRecommendedActionForLane('A', 'Student Protection Office'),
       isUncertain: false,
       navigatorRecommended: false,
       recommendations: [
@@ -244,7 +377,7 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
           department: DEPARTMENT_BY_ID.protection,
           role: 'Immediate Safety & Crisis Support',
           needLabel: safety.label,
-          reason: 'Fixed safety protocol activated based on immediate safety indicators.',
+          reason: 'Fixed safety protocol activated based on immediate or ambiguous safety indicators.',
           lane: 'A',
         },
       ],
@@ -256,10 +389,20 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
   // 2. If user directly chose a department ("I know what kind of help I need")
   if (selectedDepartmentId && DEPARTMENT_BY_ID[selectedDepartmentId]) {
     const dept = DEPARTMENT_BY_ID[selectedDepartmentId];
+    const directLane = dept.laneDefault || 'B';
     return {
       isUrgent: false,
       safety,
-      lane: dept.laneDefault || 'B',
+      lane: directLane,
+      urgencyLevel: directLane === 'A' ? 'Immediate' : directLane === 'C' ? 'Low' : 'Medium',
+      matrixDomain: dept.category,
+      laneReason:
+        directLane === 'A'
+          ? `Lane A (Urgent): Direct safeguarding / safety selection for ${dept.name}.`
+          : directLane === 'C'
+          ? `Lane C (Start Now): ${dept.name} offers immediate self-service and drop-in support.`
+          : `Lane B (Needs a Person Soon): Direct request to ${dept.name}.`,
+      recommendedAction: getRecommendedActionForLane(directLane, dept.name),
       isUncertain: false,
       navigatorRecommended: false,
       recommendations: [
@@ -269,7 +412,7 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
           role: 'Selected primary support',
           needLabel: dept.category,
           reason: `You directly selected ${dept.name} for support.`,
-          lane: dept.laneDefault || 'B',
+          lane: directLane,
         },
       ],
       primaryNeed: dept.category,
@@ -322,10 +465,14 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
 
   const ranked = Array.from(scores.values()).sort((a, b) => b.score - a.score);
 
-  // Check for uncertainty ("I'm not comfortable saying yet", "I'm not sure", "Help me decide", or empty/vague)
-  const vagueTopics = ['Something else', "I’m not comfortable saying yet", "I'm not comfortable saying yet", 'Skipped'];
+  const vagueTopics = [
+    'Something else',
+    'I’m not comfortable saying yet',
+    "I'm not comfortable saying yet",
+    'Skipped',
+  ];
   const unsureComfort =
-    discoveryAnswers?.comfort === 'Help me decide' || discoveryAnswers?.impact === "I’m not sure";
+    discoveryAnswers?.comfort === 'Help me decide' || discoveryAnswers?.impact === 'I’m not sure';
 
   if (
     ranked.length === 0 ||
@@ -334,10 +481,21 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
       ranked.length < 1) ||
     (ranked.length === 1 && ranked[0].score <= 2 && unsureComfort)
   ) {
+    const lowExplore = discoveryAnswers?.comfort === 'Explore resources first';
+    const fallbackLane = lowExplore ? 'C' : 'B';
     return {
       isUrgent: false,
       safety,
-      lane: 'B',
+      lane: fallbackLane,
+      urgencyLevel: lowExplore ? 'Low' : 'Medium',
+      matrixDomain: 'Not Sure',
+      laneReason: lowExplore
+        ? 'Lane C (Start Now): Guided exploration and low-pressure peer resources before booking.'
+        : 'Lane B (Navigator Callback): Not enough detail to assume one department — a Human Support Navigator can help without judgement.',
+      recommendedAction: getRecommendedActionForLane(
+        fallbackLane,
+        lowExplore ? 'Peer Support' : 'Student Welfare'
+      ),
       isUncertain: true,
       navigatorRecommended: true,
       recommendations: [
@@ -364,9 +522,38 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
     };
   }
 
+  const matrix = evaluateMatrixRouting({ normalizedText, discoveryAnswers, ranked });
+
   // Deduplicate by departmentId while preserving order
   const seenDepts = new Set();
   const recommendations = [];
+
+  // For High-urgency Financial/Housing, prioritize matrixDepartmentId ('welfare') first
+  if (matrix.urgencyLevel === 'High' && matrix.matrixDepartmentId === 'welfare') {
+    const welfareDept = DEPARTMENT_BY_ID.welfare;
+    seenDepts.add('welfare');
+    recommendations.push({
+      departmentId: 'welfare',
+      department: welfareDept,
+      role: 'Primary recommendation (High Priority)',
+      needLabel: matrix.matrixLabel,
+      reason: 'High-urgency financial or housing indicators routed immediately to Student Welfare.',
+      lane: 'B',
+    });
+  }
+
+  // For Low-urgency Emotional (e.g. "learn stress-management techniques"), map to Peer/Self-help Lane C rather than clinical queue
+  if (matrix.lane === 'C' && matrix.matrixDomain === 'Emotional' && !seenDepts.has('peer')) {
+    seenDepts.add('peer');
+    recommendations.push({
+      departmentId: 'peer',
+      department: DEPARTMENT_BY_ID.peer,
+      role: 'Primary recommendation (Start Now)',
+      needLabel: 'Stress management & peer support',
+      reason: 'Immediate self-help grounding audio, workshops, and peer support available right away without entering the counselling queue.',
+      lane: 'C',
+    });
+  }
 
   for (const entry of ranked) {
     const { rule, reasonOverride } = entry;
@@ -382,14 +569,13 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
       role: recommendations.length === 0 ? 'Primary recommendation' : 'Additional support',
       needLabel: rule.label,
       reason: reasonOverride || rule.reasonFromText,
-      lane: dept.laneDefault || 'B',
+      lane: matrix.lane === 'C' && recommendations.length === 0 ? 'C' : dept.laneDefault || 'B',
     });
 
     if (recommendations.length >= 4) break;
   }
 
-  // Special explicit check for the multi-need hostel fees + worry + concentration phrasing
-  // Ensures Financial -> Counselling -> Academic order is preserved cleanly
+  // Preserve Financial -> Counselling -> Academic ordering for multi-need Scenario 2
   const hasFinancial = recommendations.some((r) => r.departmentId === 'financial');
   const hasCounselling = recommendations.some((r) => r.departmentId === 'counselling');
   const hasAcademic = recommendations.some((r) => r.departmentId === 'academic');
@@ -406,14 +592,17 @@ export function analyzeConcerns({ freeText = '', discoveryAnswers = null, select
     });
   }
 
-  // Determine overall Lane: Lane B if any selected/primary is Lane B unless user specifically asked to explore resources first
-  const exploreFirst = discoveryAnswers?.comfort === 'Explore resources first';
-  const primaryLane = exploreFirst ? 'C' : recommendations[0]?.lane || 'B';
+  const resolvedDeptName = recommendations[0]?.department?.name || 'assigned support team';
 
   return {
     isUrgent: false,
     safety,
-    lane: primaryLane,
+    lane: matrix.lane,
+    urgencyLevel: matrix.urgencyLevel,
+    matrixDomain: matrix.matrixDomain,
+    matrixLabel: matrix.matrixLabel,
+    laneReason: matrix.laneReason,
+    recommendedAction: getRecommendedActionForLane(matrix.lane, resolvedDeptName),
     isUncertain: false,
     navigatorRecommended: unsureComfort,
     recommendations,
